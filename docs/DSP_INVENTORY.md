@@ -201,6 +201,10 @@ ESMFold2 `single_states` の `n_res × 384`、ProteinMPNN `h_V` の `n_res × 12
 **結論: 614 件のデータ本体はこの計算機のどこにも落ちていない。**
 論文の Supporting Information から自分で取得するところから始まる。
 
+> **追記 (2026-12-16): 取得済み。** Protein Science の SI から 614 行の CSV を
+> 入手し `data/raw/garcia_si/PRO-35-e70453-s002.csv` に置いた。出典・sha256・
+> 列ごとのスキーマは `DSP_DATA.md` を参照。この項の「無い」はもう当てはまらない。
+
 ---
 
 ## 9. モデルキャッシュ

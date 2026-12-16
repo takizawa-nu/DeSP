@@ -259,7 +259,7 @@ torch hub:
 | モデル | キャッシュ |
 |---|---|
 | `biohub/ESMFold2-Fast` | **無い** |
-| ESM C 6B (`biohub/ESMC-6B` 相当) | **無い** |
+| ESM C 6B (`biohub/ESMC-6B`) | **無い** (ただし HF から公開配布されている。上記の追記を参照) |
 | ESMC-300M | ある (1.3 GB) |
 | ESMC-600M | ある (2.2 GB) |
 | esm3-sm-open-v1 | ある (5.2 GB) |
@@ -275,6 +275,17 @@ torch hub:
 
 ただし ESM C 6B については注意が要る: Forge/API 経由でのみ提供されている可能性があり、
 ローカルに重みが落とせるかどうかをこのセッションでは確認していない。**不明。**
+
+> **追記 (2026-12-16): 確認した。ローカルで落とせる。**
+> - `esm` 3.4.2 の `LOCAL_MODEL_REGISTRY` に `esmc_6b` が登録されている
+>   (`ESMC_6B_HF_REPO = biohub/ESMC-6B`)。Forge 専用ではない。
+> - HF の `biohub/ESMC-6B` は公開 (gated でも private でもない)。
+>   safetensors 6 分割、合計 **23.66 GiB** (fp32 保存)。
+> - config: hidden_size **2560**、80 層、max_position_embeddings 2048。
+>
+> fp16 なら重みだけで約 11.8 GiB なので、**10 GiB の VRAM には依然として載らない**
+> という §2 の結論は変わらない。ただし CPU のみ (RAM 62 GiB) でも推論は可能であり、
+> 614 配列は一度きりの計算なので実用上は進められる。詳細は `DSP_RESEARCH_PLAN.md` §5。
 
 ---
 

@@ -1,13 +1,17 @@
-# data/, results/, logs/ are ignored wholesale as specified, so the .gitkeep
-# files inside them exist on disk but are NOT tracked by git. The directories
-# are therefore not recreated by a fresh clone; recreate them with
-#   mkdir -p data/raw data/borrowed results logs
-# (Switch a line to e.g. `data/*` + `!data/.gitkeep` if tracking them matters.)
+# 大きいもの・再取得できるものだけを除外する。
+# results/ は追跡する: 計算とシミュレーションの結果を GitHub に残すため。
+# data/ は除外する: 論文 SI から再取得できる (docs/DSP_DATA.md に sha256 あり)。
 .venv/
 data/
-results/
 logs/
 __pycache__/
-*.npy
-*.pt
+.pytest_cache/
+
+# results/ の中の重い中間生成物だけは除外する (指標の表や図は追跡する)
+results/**/*.npy
+results/**/*.npz
+results/**/*.pt
+results/**/*.pkl
+results/**/*.h5
+
 *.pdb
