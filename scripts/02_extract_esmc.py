@@ -53,8 +53,18 @@ def main():
     print(f"{len(seqs)} 配列、総残基数 {sum(map(len, seqs)):,}")
 
     t0 = time.time()
-    client = ESMC.from_pretrained(args.model).to(args.device).eval()
-    print(f"{args.model} ロード {time.time()-t0:.1f} s")
+    # device は必ず from_pretrained に渡す。省略すると CUDA があれば CUDA に載せ
+    # ようとするので、6B (fp32 で 23.7 GB) は .to("cpu") に到達する前に OOM する。
+    # CPU のときは dtype=None (fp32)、CUDA のときは bf16 にキャストされる。
+    client = ESMC.from_pretrained(
+        args.model, device=args.device, use_flash_attn=False
+    ).eval()
+    dev = next(client.parameters()).device
+    dt = next(client.parameters()).dtype
+    n_par = sum(p.numel() for p in client.parameters())
+    print(f"{args.model} ロード {time.time()-t0:.1f} s  "
+          f"({n_par/1e9:.2f} B パラメータ, {dev}, {dt})")
+    assert dev.type == args.device, f"載った先が違う: {dev} != {args.device}"
 
     cfg = LogitsConfig(sequence=False, return_embeddings=True)
     chunks, lengths = [], []
@@ -78,7 +88,9 @@ def main():
     assert per_res.shape[0] == offsets[-1] == sum(lengths)
     assert mean.shape == (len(seqs), per_res.shape[1])
 
-    out = ROOT / "data/features" / args.model
+    # --limit は検証用。本番の特徴量を上書きしないよう別ディレクトリに書く。
+    name = args.model if not args.limit else f"{args.model}_limit{args.limit}"
+    out = ROOT / "data/features" / name
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "per_residue.npy", per_res)
     np.save(out / "offsets.npy", offsets)
