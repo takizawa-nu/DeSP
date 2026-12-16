@@ -203,8 +203,11 @@ device count: 1
 
 torch は CUDA 12.6 ビルド、ドライバ側は CUDA 12.4 を報告している。
 ドライバの方が古い組み合わせだが `torch.cuda.is_available()` は True を返す
-(minor version compatibility)。**実際に行列積を回して確かめてはいない** (重い計算は
-しない指示のため)。最初の実験の前に、小さなテンソルで 1 度だけ確認した方がよい。
+(minor version compatibility)。
+
+> **追記 (2026-12-16): 実際に動くことを確認した。**
+> fp16 の 4096×4096 行列積が通り、7.8 TFLOP/s 出た。
+> ESM C 600M の推論も GPU で動作 (25 ms/配列、ピーク VRAM 1.23 GiB)。
 
 ### その他、本研究で使いそうなパッケージ (ついでに確認)
 
