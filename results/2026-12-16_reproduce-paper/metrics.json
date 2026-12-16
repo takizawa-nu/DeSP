@@ -1,0 +1,178 @@
+{
+  "n_rows": 570,
+  "n_success": 225,
+  "success_rate": 0.39473684210526316,
+  "single_metrics": [
+    {
+      "metric": "ESMFold pLDDT",
+      "boot_auroc": 0.7208971380427186,
+      "boot_sd": 0.021703004548508383,
+      "loo_auroc": 0.7066071161519122,
+      "loo_sd": 0.13706535184413876,
+      "loo_weighted": 0.7263239763273553
+    },
+    {
+      "metric": "AlphaFold2 PAE",
+      "boot_auroc": 0.685310966833431,
+      "boot_sd": 0.022098147936416075,
+      "loo_auroc": 0.6998741319040076,
+      "loo_sd": 0.15347970228989535,
+      "loo_weighted": 0.6963883231201504
+    },
+    {
+      "metric": "AlphaFold2 pLDDT 3 recycles",
+      "boot_auroc": 0.6596187983641866,
+      "boot_sd": 0.022563683976542136,
+      "loo_auroc": 0.7098344831555428,
+      "loo_sd": 0.173567648884919,
+      "loo_weighted": 0.7029551820193117
+    },
+    {
+      "metric": "AlphaFold2 pLDDT 25 recycles",
+      "boot_auroc": 0.6586463105675127,
+      "boot_sd": 0.02248011761212305,
+      "loo_auroc": 0.7020246616523491,
+      "loo_sd": 0.15718226460129994,
+      "loo_weighted": 0.6961113902220741
+    },
+    {
+      "metric": "MPNN Score",
+      "boot_auroc": 0.6479231944884241,
+      "boot_sd": 0.022782600623681273,
+      "loo_auroc": 0.6769456458506962,
+      "loo_sd": 0.1551540798454301,
+      "loo_weighted": 0.6785318236546387
+    },
+    {
+      "metric": "AlphaFold3 pLDDT",
+      "boot_auroc": 0.604676766671567,
+      "boot_sd": 0.02475259652540284,
+      "loo_auroc": 0.6307061269832629,
+      "loo_sd": 0.15903993805556096,
+      "loo_weighted": 0.6418242805241803
+    }
+  ],
+  "logreg_all_metrics": {
+    "mean": 0.7141407476145016,
+    "sd": 0.12995672241864292,
+    "weighted_mean": 0.7218048436345074,
+    "n_articles": 11
+  },
+  "logreg_per_article": [
+    {
+      "article": "Dou_2018",
+      "n": 46,
+      "n_success": 9,
+      "auroc": 0.5705705705705706,
+      "auprc": 0.29700344355516767
+    },
+    {
+      "article": "Huang_2016",
+      "n": 20,
+      "n_success": 4,
+      "auroc": 0.71875,
+      "auprc": 0.49851190476190477
+    },
+    {
+      "article": "Jacobs_2016",
+      "n": 19,
+      "n_success": 5,
+      "auroc": 0.7428571428571428,
+      "auprc": 0.5893939393939394
+    },
+    {
+      "article": "Koepnick_2019",
+      "n": 168,
+      "n_success": 52,
+      "auroc": 0.806366047745358,
+      "auprc": 0.5832538372381981
+    },
+    {
+      "article": "Koga_2012",
+      "n": 42,
+      "n_success": 10,
+      "auroc": 0.56875,
+      "auprc": 0.33027011295156455
+    },
+    {
+      "article": "Koga_2021",
+      "n": 84,
+      "n_success": 39,
+      "auroc": 0.7299145299145299,
+      "auprc": 0.6359596123425917
+    },
+    {
+      "article": "Lin_2015",
+      "n": 44,
+      "n_success": 19,
+      "auroc": 0.6378947368421053,
+      "auprc": 0.6256868432963718
+    },
+    {
+      "article": "Marcos_2017",
+      "n": 45,
+      "n_success": 39,
+      "auroc": 0.8205128205128205,
+      "auprc": 0.9696728087920068
+    },
+    {
+      "article": "Marcos_2018",
+      "n": 16,
+      "n_success": 1,
+      "auroc": 1.0,
+      "auprc": 1.0
+    },
+    {
+      "article": "Minami_2021",
+      "n": 52,
+      "n_success": 26,
+      "auroc": 0.6775147928994083,
+      "auprc": 0.6228297364146861
+    },
+    {
+      "article": "Sakuma_2021",
+      "n": 34,
+      "n_success": 21,
+      "auroc": 0.5824175824175823,
+      "auprc": 0.663071424697677
+    }
+  ],
+  "logreg_coefficients": {
+    "AlphaFold2 pLDDT 3 recycles": -0.031557082400859075,
+    "AlphaFold2 pLDDT 25 recycles": 0.3262267441345282,
+    "ESMFold pLDDT": 0.947603403619544,
+    "MPNN Score": -0.05640365022031451,
+    "AlphaFold2 PAE": -0.3914905407505234,
+    "AlphaFold3 pLDDT": -0.4959536809282028
+  },
+  "top50_success_rate": {
+    "baseline": 0.39473684210526316,
+    "AF2 (3 recycles) 単独": {
+      "n": 285,
+      "success_rate": 0.4982456140350877
+    },
+    "AF2 (25 recycles) 単独": {
+      "n": 285,
+      "success_rate": 0.47719298245614034
+    },
+    "ESMFold 単独": {
+      "n": 285,
+      "success_rate": 0.5473684210526316
+    },
+    "2 指標の平均で上位 50%": {
+      "n": 285,
+      "success_rate": 0.5333333333333333
+    },
+    "AF2(3) と ESMFold の両方 <- 論文": {
+      "n": 207,
+      "success_rate": 0.5700483091787439
+    }
+  },
+  "spearman": {
+    "all_min": 0.4509533306290414,
+    "all_max": 0.9387473451263639,
+    "af2_3_vs_25": 0.9387473451263639,
+    "excl_recycle_pair_min": 0.4509533306290414,
+    "excl_recycle_pair_max": 0.8280233808692936
+  }
+}
