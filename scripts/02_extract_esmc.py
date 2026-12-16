@@ -1,0 +1,102 @@
+"""ESM C の残基ごと表現を取り出して保存する。
+
+冨田さんの `esmc6b_mean` の仕様に合わせる:
+  - 最終層の、最終 norm 後の表現 (= esm の `embeddings` / `last_hidden_state`)
+  - BOS / EOS を除外
+  - 残基平均したものが `esmc6b_mean` (2,560 次元)
+
+本研究のために、**平均する前の残基ごとの表現も保存する**。
+可変長なので全配列を 1 本に連結し、offsets で切り出す形にする。
+
+出力 (data/features/<model>/):
+  per_residue.npy  (総残基数, D) fp16   連結した残基ごと表現
+  offsets.npy      (N+1,)        int64  per_residue[offsets[i]:offsets[i+1]] が i 番目
+  mean.npy         (N, D)        fp32   残基平均。冨田さんの *_mean に相当
+  names.json                            行の順序 (CSV の Name) と仕様の記録
+
+使い方:
+  ./.venv/bin/python -I scripts/02_extract_esmc.py --model esmc_600m --device cuda
+  ./.venv/bin/python -I scripts/02_extract_esmc.py --model esmc_6b   --device cpu
+"""
+import argparse
+import json
+import pathlib
+import time
+
+import numpy as np
+import pandas as pd
+import torch
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CSV = ROOT / "data/raw/garcia_si/PRO-35-e70453-s002.csv"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="esmc_600m")
+    ap.add_argument("--device", default="cuda")
+    ap.add_argument("--limit", type=int, default=0, help="先頭 N 本だけ (検証用)")
+    ap.add_argument("--threads", type=int, default=12)
+    args = ap.parse_args()
+
+    if args.device == "cpu":
+        torch.set_num_threads(args.threads)
+
+    from esm.models.esmc import ESMC
+    from esm.sdk.api import ESMProtein, LogitsConfig
+
+    df = pd.read_csv(CSV)
+    if args.limit:
+        df = df.head(args.limit)
+    seqs = df["sequence"].tolist()
+    names = df["Name"].tolist()
+    print(f"{len(seqs)} 配列、総残基数 {sum(map(len, seqs)):,}")
+
+    t0 = time.time()
+    client = ESMC.from_pretrained(args.model).to(args.device).eval()
+    print(f"{args.model} ロード {time.time()-t0:.1f} s")
+
+    cfg = LogitsConfig(sequence=False, return_embeddings=True)
+    chunks, lengths = [], []
+    t0 = time.time()
+    with torch.no_grad():
+        for i, s in enumerate(seqs):
+            out = client.logits(client.encode(ESMProtein(sequence=s)), cfg)
+            e = out.embeddings[0]              # (L+2, D): BOS + 残基 + EOS
+            assert e.shape[0] == len(s) + 2, f"{e.shape} vs len {len(s)}"
+            e = e[1:-1]                        # BOS/EOS を除外 -> (L, D)
+            chunks.append(e.float().cpu().numpy().astype(np.float16))
+            lengths.append(len(s))
+            if (i + 1) % 25 == 0 or i + 1 == len(seqs):
+                el = time.time() - t0
+                print(f"  {i+1}/{len(seqs)}  {el:.0f}s 経過  "
+                      f"残り約 {el/(i+1)*(len(seqs)-i-1)/60:.1f} 分", flush=True)
+
+    per_res = np.concatenate(chunks, axis=0)
+    offsets = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64)
+    mean = np.stack([c.astype(np.float32).mean(axis=0) for c in chunks])
+    assert per_res.shape[0] == offsets[-1] == sum(lengths)
+    assert mean.shape == (len(seqs), per_res.shape[1])
+
+    out = ROOT / "data/features" / args.model
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out / "per_residue.npy", per_res)
+    np.save(out / "offsets.npy", offsets)
+    np.save(out / "mean.npy", mean)
+    (out / "names.json").write_text(json.dumps({
+        "model": args.model,
+        "n_sequences": len(seqs),
+        "n_residues": int(per_res.shape[0]),
+        "dim": int(per_res.shape[1]),
+        "spec": "最終層・最終 norm 後 (esm の embeddings / last_hidden_state)。BOS/EOS 除外。",
+        "names": names,
+    }, ensure_ascii=False, indent=1), encoding="utf8")
+
+    mb = per_res.nbytes / 2**20
+    print(f"\nper_residue {per_res.shape} fp16 = {mb:.0f} MiB")
+    print(f"mean        {mean.shape} fp32")
+    print(f"所要 {(time.time()-t0)/60:.1f} 分 -> {out}")
+
+
+if __name__ == "__main__":
+    main()
