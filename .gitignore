@@ -1,0 +1,13 @@
+# data/, results/, logs/ are ignored wholesale as specified, so the .gitkeep
+# files inside them exist on disk but are NOT tracked by git. The directories
+# are therefore not recreated by a fresh clone; recreate them with
+#   mkdir -p data/raw data/borrowed results logs
+# (Switch a line to e.g. `data/*` + `!data/.gitkeep` if tracking them matters.)
+.venv/
+data/
+results/
+logs/
+__pycache__/
+*.npy
+*.pt
+*.pdb
