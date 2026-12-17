@@ -1,0 +1,136 @@
+"""ESMFold2-Fast で構造を作り、信頼度ヘッドの表現を取り出す。
+
+冨田さんの設定 (Notion「特徴量集めと…」§2) に合わせる:
+  ESMFold2-Fast、単一配列 (MSA なし)
+  num_loops = 3, num_sampling_steps = 50, 拡散サンプル 8 本
+  8 本のうち **pTM が最大のサンプル**を採用する
+
+取り出すもの:
+  ef2_conf_single_mean (384) = ConfidenceHead の row_attention_pooling 出力の残基平均
+  esmfold2_plddt_ca    (1)   = plddt_ca の残基平均
+  構造 PDB                   = ProteinMPNN の入力にする
+
+本研究のため、**平均する前の残基ごとの値も保存する**。
+
+1 配列 1 ファイルで書くので、途中で止めても再開できる。
+
+使い方:
+  ./.venv/bin/python -I scripts/04_extract_esmfold2.py --device cpu --limit 1
+  ./.venv/bin/python -I scripts/04_extract_esmfold2.py --device cuda
+"""
+import argparse
+import json
+import pathlib
+import time
+
+import numpy as np
+import pandas as pd
+import torch
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CSV = ROOT / "data/raw/garcia_si/PRO-35-e70453-s002.csv"
+OUT = ROOT / "data/features/esmfold2"
+PDB = ROOT / "data/structures/esmfold2"
+
+# 冨田さんの設定
+FOLD_KWARGS = dict(num_loops=3, num_diffusion_samples=8, num_sampling_steps=50)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--start", type=int, default=0)
+    ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--no-pdb", action="store_true")
+    args = ap.parse_args()
+
+    if args.device == "cpu":
+        torch.set_num_threads(args.threads)
+    OUT.mkdir(parents=True, exist_ok=True)
+    PDB.mkdir(parents=True, exist_ok=True)
+
+    from esm.models.esmfold2.hf_adapter import EsmFold2HFAdapter
+
+    df = pd.read_csv(CSV)
+    rows = list(enumerate(zip(df["Name"], df["sequence"])))[args.start:]
+    if args.limit:
+        rows = rows[: args.limit]
+
+    t0 = time.time()
+    model = EsmFold2HFAdapter.from_pretrained(
+        "biohub/ESMFold2-Fast", device=args.device
+    )
+    n_par = sum(p.numel() for p in model.parameters())
+    print(f"ESMFold2-Fast ロード {time.time()-t0:.1f} s "
+          f"({n_par/1e9:.2f} B パラメータ, {args.device})", flush=True)
+
+    # ConfidenceHead の row_attention_pooling の出力が ef2_conf_single_mean の元。
+    # 名前で探す。層の属性パスを決め打ちにしない。
+    targets = [m for n, m in model.named_modules()
+               if n.endswith("confidence_head.row_attention_pooling")]
+    assert len(targets) == 1, f"row_attention_pooling が {len(targets)} 個見つかった"
+    grabbed = {}
+    targets[0].register_forward_hook(
+        lambda mod, inp, out: grabbed.__setitem__("single", out.detach())
+    )
+
+    done = skipped = 0
+    for i, (name, seq) in rows:
+        dst = OUT / f"{i:04d}.npz"
+        if dst.exists():
+            skipped += 1
+            continue
+        ts = time.time()
+        grabbed.clear()
+        with torch.no_grad():
+            out = model.infer_protein(seq, **FOLD_KWARGS)
+
+        ptm = out["ptm"].detach().float().cpu().numpy().reshape(-1)
+        best = int(ptm.argmax())                      # pTM 最大のサンプル
+        single = grabbed["single"]                    # (サンプル数, L, 384)
+        assert single.shape[0] == len(ptm), f"{single.shape} vs ptm {ptm.shape}"
+        assert single.shape[1] == len(seq), f"L={single.shape[1]} vs 配列長 {len(seq)}"
+        assert single.shape[2] == 384, f"次元 {single.shape[2]}"
+        single_b = single[best].float().cpu().numpy()            # (L, 384)
+        plddt_ca = out["plddt_ca"].detach().float().cpu().numpy()[best]  # (L,)
+
+        np.savez_compressed(
+            dst,
+            single=single_b.astype(np.float16),       # 平均する前
+            plddt_ca=plddt_ca.astype(np.float32),     # 平均する前
+            ptm=ptm.astype(np.float32),               # 8 本ぶん
+            best=np.int32(best),
+            length=np.int32(len(seq)),
+        )
+
+        if not args.no_pdb:
+            # output_to_pdb はサンプル 0 を描く。pTM 最大のものを 0 番に入れ替える。
+            o = dict(out)
+            c = o["sample_atom_coords"]
+            if c.dim() == 4:
+                idx = [best] + [k for k in range(c.shape[1]) if k != best]
+                o["sample_atom_coords"] = c[:, idx]
+            p = o["plddt"]
+            idx2 = [best] + [k for k in range(p.shape[0]) if k != best]
+            o["plddt"] = p[idx2]
+            (PDB / f"{i:04d}_{name}.pdb").write_text(model.output_to_pdb(o))
+
+        done += 1
+        el = time.time() - ts
+        print(f"  [{i:3d}] {name[:28]:28s} L={len(seq):3d} "
+              f"pTM={ptm[best]:.3f}(第{best}) pLDDT={plddt_ca.mean():.3f} "
+              f"{el:.1f}s", flush=True)
+
+    (OUT / "spec.json").write_text(json.dumps({
+        "model": "biohub/ESMFold2-Fast",
+        "fold_kwargs": FOLD_KWARGS,
+        "sample_selection": "pTM 最大",
+        "single": "ConfidenceHead.row_attention_pooling の出力 (384 次元)",
+        "plddt_ca": "plddt_ca (代表原子 = CA の pLDDT)",
+    }, ensure_ascii=False, indent=1), encoding="utf8")
+    print(f"\n完了 {done} 本 (既存を飛ばした: {skipped}) 所要 {(time.time()-t0)/60:.1f} 分")
+
+
+if __name__ == "__main__":
+    main()
