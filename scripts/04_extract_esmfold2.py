@@ -48,6 +48,15 @@ def main():
     # 数値は変わらず、記憶容量だけ減る。
     ap.add_argument("--esmc-precision", default="fp8",
                     choices=["fp8", "bf16", "fp32"])
+    # ペア表現は長さの 2 乗 x 拡散サンプル 8 本で効くので、長い配列で VRAM が
+    # 足りなくなる。既定のチャンクは 64。細かくすると遅くなるが載る。
+    ap.add_argument("--chunk-size", type=int, default=0,
+                    help="0 なら既定のまま")
+    # ESM-C は forward の前半で使い終わる。そこで CPU に退避すると約 6 GB が
+    # 空き、折りたたみと拡散がそれを使える (model.py の _offload_esmc)。
+    # 本家のコメントに「pLDDT unchanged」と検証済みの記載がある。
+    ap.add_argument("--no-offload", action="store_true",
+                    help="ESM-C の退避をやめる (VRAM に余裕がある場合)")
     args = ap.parse_args()
 
     if args.device == "cpu":
@@ -74,6 +83,12 @@ def main():
     print(f"ESMFold2-Fast ロード {time.time()-t0:.1f} s "
           f"({n_par/1e9:.2f} B パラメータ, {args.device}, "
           f"LM {args.esmc_precision})", flush=True)
+    if args.device == "cuda" and not args.no_offload:
+        model._offload_esmc = True
+        print("  ESM-C を forward ごとに CPU へ退避する", flush=True)
+    if args.chunk_size:
+        model.set_chunk_size(args.chunk_size)
+        print(f"  チャンク {args.chunk_size}", flush=True)
     if args.device == "cuda":
         print(f"  VRAM 使用 {torch.cuda.memory_allocated()/2**30:.2f} GiB", flush=True)
 
