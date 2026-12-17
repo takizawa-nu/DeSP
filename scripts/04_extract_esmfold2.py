@@ -43,6 +43,11 @@ def main():
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--no-pdb", action="store_true")
+    # ESMFold2 は fp8 の言語モデルで学習されている (model.py の set_esmc_precision
+    # の注記)。既定の fp8 のままにする。計算能力 8.9 未満では upcast されるので
+    # 数値は変わらず、記憶容量だけ減る。
+    ap.add_argument("--esmc-precision", default="fp8",
+                    choices=["fp8", "bf16", "fp32"])
     args = ap.parse_args()
 
     if args.device == "cpu":
@@ -50,7 +55,10 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     PDB.mkdir(parents=True, exist_ok=True)
 
-    from esm.models.esmfold2.hf_adapter import EsmFold2HFAdapter
+    # EsmFold2HFAdapter.from_pretrained は upstream transformers 5.16 を要求するが
+    # 手元は 4.57。ネイティブの EsmFold2Model が同じ infer_protein / output_to_pdb
+    # を持っているので、そちらを使う。
+    from esm.models.esmfold2 import EsmFold2Model
 
     df = pd.read_csv(CSV)
     rows = list(enumerate(zip(df["Name"], df["sequence"])))[args.start:]
@@ -58,12 +66,16 @@ def main():
         rows = rows[: args.limit]
 
     t0 = time.time()
-    model = EsmFold2HFAdapter.from_pretrained(
-        "biohub/ESMFold2-Fast", device=args.device
-    )
+    model = EsmFold2Model.from_pretrained(
+        "biohub/ESMFold2-Fast", device=args.device,
+        esmc_precision=args.esmc_precision,
+    ).eval()
     n_par = sum(p.numel() for p in model.parameters())
     print(f"ESMFold2-Fast ロード {time.time()-t0:.1f} s "
-          f"({n_par/1e9:.2f} B パラメータ, {args.device})", flush=True)
+          f"({n_par/1e9:.2f} B パラメータ, {args.device}, "
+          f"LM {args.esmc_precision})", flush=True)
+    if args.device == "cuda":
+        print(f"  VRAM 使用 {torch.cuda.memory_allocated()/2**30:.2f} GiB", flush=True)
 
     # ConfidenceHead の row_attention_pooling の出力が ef2_conf_single_mean の元。
     # 名前で探す。層の属性パスを決め打ちにしない。
