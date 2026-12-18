@@ -27,7 +27,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", default=str(CSV))
     ap.add_argument("--struct-tag", default="",
-                    help="esmfold2<_tag> と mpnn_ef2<_tag> を読む。既定は無印")
+                    help="esmfold2<_tag> と mpnn_ef2<_tag> を読む。既定は無印。"
+                         "カンマ区切りで複数渡すと、構造由来の 641 次元をその平均にする")
     ap.add_argument("--esmc", default="esmc_6b",
                     help="data/features/<ここ>/mean.npy を読む")
     ap.add_argument("--out-tag", default="",
@@ -37,9 +38,10 @@ def main():
                          "標準化と木の分岐はどちらも尺度に依らないので AUROC は変わらない")
     args = ap.parse_args()
 
-    sfx = f"_{args.struct_tag}" if args.struct_tag else ""
-    EF2 = ROOT / f"data/features/esmfold2{sfx}"
-    MPN = ROOT / f"data/features/mpnn_ef2{sfx}"
+    tags = [t.strip() for t in args.struct_tag.split(",")]
+    dirs = [(ROOT / f"data/features/esmfold2{'_' + t if t else ''}",
+             ROOT / f"data/features/mpnn_ef2{'_' + t if t else ''}") for t in tags]
+    EF2, MPN = dirs[0]
     ESM = ROOT / "data/features" / args.esmc
     OUT = ROOT / f"data/features/tomita3201{'_' + args.out_tag if args.out_tag else ''}"
 
@@ -56,16 +58,26 @@ def main():
 
     missing = []
     for i in range(n):
-        f1, f2 = EF2 / f"{i:04d}.npz", MPN / f"{i:04d}.npz"
-        if not (f1.exists() and f2.exists()):
+        got = 0
+        for d_ef2, d_mpn in dirs:
+            f1, f2 = d_ef2 / f"{i:04d}.npz", d_mpn / f"{i:04d}.npz"
+            if not (f1.exists() and f2.exists()):
+                continue
+            a = np.load(f1)
+            plddt[i, 0] += a["plddt_ca"].astype(np.float32).mean() * args.plddt_scale
+            single[i] += a["single"].astype(np.float32).mean(axis=0)
+            b = np.load(f2)
+            enc[i] += b["enc"].astype(np.float32).mean(axis=0)
+            dec[i] += b["dec"].astype(np.float32).mean(axis=0)
+            got += 1
+        if got != len(dirs):
             missing.append(i)
             continue
-        a = np.load(f1)
-        plddt[i, 0] = a["plddt_ca"].astype(np.float32).mean() * args.plddt_scale
-        single[i] = a["single"].astype(np.float32).mean(axis=0)
-        b = np.load(f2)
-        enc[i] = b["enc"].astype(np.float32).mean(axis=0)
-        dec[i] = b["dec"].astype(np.float32).mean(axis=0)
+        # 種をまたいだ平均 (1 本なら何も変わらない)
+        plddt[i, 0] /= got
+        single[i] /= got
+        enc[i] /= got
+        dec[i] /= got
 
     if missing:
         raise SystemExit(f"{len(missing)} 本ぶんの特徴量が無い。先頭: {missing[:5]}")
@@ -84,10 +96,11 @@ def main():
         "total": 3201,
         "source": "冨田さんの Notion に書かれた np.hstack の順序",
         "struct_tag": args.struct_tag,
+        "n_struct_runs": len(dirs),
         "esmc": args.esmc,
         "plddt_scale": args.plddt_scale,
-        "esmfold2_dir": str(EF2.relative_to(ROOT)),
-        "mpnn_dir": str(MPN.relative_to(ROOT)),
+        "esmfold2_dirs": [str(a.relative_to(ROOT)) for a, _ in dirs],
+        "mpnn_dirs": [str(b.relative_to(ROOT)) for _, b in dirs],
     }, ensure_ascii=False, indent=1), encoding="utf8")
     print(f"{X.shape} -> {OUT/'mean.npy'}")
     for nm, blk in [("plddt", plddt), ("esmc6b", esmc), ("mpnn_enc", enc),
