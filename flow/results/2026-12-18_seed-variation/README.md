@@ -5,9 +5,9 @@
 - 目的: 段階 B の差 **0.800 対 0.817 (0.017)** が乱数で説明できる大きさかを決める
 - 対象: 構造由来の 641 次元 (pLDDT 1 + mpnn_enc 128 + mpnn_dec 128 + ef2_conf_single 384)
 - スクリプト: `scripts/04_extract_esmfold2.py` (種と決定性を制御できるようにした) ->
-  `scripts/05_extract_mpnn.py` -> `scripts/flow/extract_seed.sh` ->
-  `scripts/flow/compare_seeds.py` -> `scripts/flow/export641.py`
-- 環境の実測は `docs/DSP_ENV_FLOW.md` に分けて書いた
+  `scripts/05_extract_mpnn.py` -> `flow/scripts/extract_seed.sh` ->
+  `flow/scripts/compare_seeds.py` -> `flow/scripts/export641.py`
+- 環境の実測は `flow/docs/ENV.md` に分けて書いた
 
 ---
 
@@ -48,7 +48,7 @@ fuwa 側のこれまでの呼び出し方はそのまま通る。**
 計算ノードは **aarch64 (ARM)**、GPU は **NVIDIA GB200**。
 センターの torch は **NGC コンテナ**なので、その中の python で venv を作り、
 `esm 3.4.2` と `transformers 4.57.6` を **fuwa と同じ版に揃えて**入れた。
-注意点 (特に `esm` を `--no-deps` で入れる理由) は `docs/DSP_ENV_FLOW.md`。
+注意点 (特に `esm` を `--no-deps` で入れる理由) は `flow/docs/ENV.md`。
 
 ### モデルの重みが 3 者で同一であることを確認した
 
@@ -191,13 +191,13 @@ qsub /home/a958995/work/probe/seedcheck3.sh
 
 # 本物の 10 本で 4 条件
 for a in "SEED=0,TAG=f10_s0a" "SEED=0,TAG=f10_s0b" "SEED=1,TAG=f10_s1" "SEED=0,TAG=f10_bf16,PREC=bf16"; do
-  qsub -v "${a},CSV=/home/a958995/work/compare/first10.csv" scripts/flow/extract_seed.sh
+  qsub -v "${a},CSV=/home/a958995/work/compare/first10.csv" flow/scripts/extract_seed.sh
 done
-python scripts/flow/compare_seeds.py --ref /home/a958995/work/compare/fuwa_ref.json \
+python flow/scripts/compare_seeds.py --ref /home/a958995/work/compare/fuwa_ref.json \
     --arms f10_s0a f10_s0b f10_s1 f10_bf16
 
 # 本番 614 本 × 種 0/1/2 (決定的)
-for s in 0 1 2; do qsub -v "SEED=$s,TAG=s${s}det,DET=1" scripts/flow/extract_seed.sh; done
-python scripts/flow/compare_seeds.py --arms s0det s1det s2det -n 614
-python scripts/flow/export641.py --tags s0det s1det s2det --out results/2026-12-18_flow-seed-setup
+for s in 0 1 2; do qsub -v "SEED=$s,TAG=s${s}det,DET=1" flow/scripts/extract_seed.sh; done
+python flow/scripts/compare_seeds.py --arms s0det s1det s2det -n 614
+python flow/scripts/export641.py --tags s0det s1det s2det --out flow/results/2026-12-18_seed-variation
 ```

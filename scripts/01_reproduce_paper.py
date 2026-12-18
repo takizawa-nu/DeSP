@@ -24,7 +24,7 @@ from sklearn.preprocessing import StandardScaler
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CSV = ROOT / "data/raw/garcia_si/PRO-35-e70453-s002.csv"
-OUT = ROOT / "results/2026-12-16_reproduce-paper"
+OUT = ROOT / "results/2026-12-16_reproduce-paper"   # 既定 (fuwa 時代)
 
 # 値が大きいほど成功しやすい指標は +1、小さいほど成功しやすい指標は -1。
 # MPNN score は「低いほど良い」、PAE も「低いほど良い」と論文が明記している。
@@ -88,6 +88,13 @@ def summarize(per_article):
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="", help="書き出し先 (リポジトリ相対)")
+    args = ap.parse_args()
+    global OUT
+    if args.out:
+        OUT = ROOT / args.out
     OUT.mkdir(parents=True, exist_ok=True)
     df = pd.read_csv(CSV)
     print(f"読み込み: {df.shape[0]} 行")

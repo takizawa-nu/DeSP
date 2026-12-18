@@ -13,7 +13,7 @@
 残り 256 (mpnn_enc/dec_mean) は mpnn_ef2_<タグ>/ から読む。
 
 使い方:
-  python scripts/flow/compare_seeds.py --ref /home/a958995/work/compare/fuwa_ref.json \
+  python flow/scripts/compare_seeds.py --ref /home/a958995/work/compare/fuwa_ref.json \
       --arms f10_s0a f10_s0b f10_s1 f10_bf16
 """
 import argparse

@@ -59,7 +59,7 @@ def main():
     ap.add_argument("--tag", default=None,
                     help='出力先の接尾辞。既定は "seed<種>"。"" で接尾辞なし')
     # GPU のカーネルには実行ごとにゆらぐものがあり、同じ種で回し直しても
-    # pTM が 0.001〜0.005 動く (results/2026-12-18_flow-seed-setup)。
+    # pTM が 0.001〜0.005 動く (flow/results/2026-12-18_seed-variation)。
     # これを止めると種だけが効くようになる。1.4〜1.7 倍遅くなる。
     # 併せて CUBLAS_WORKSPACE_CONFIG=:4096:8 を環境変数で渡すこと。
     ap.add_argument("--deterministic", action="store_true",

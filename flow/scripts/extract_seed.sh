@@ -1,8 +1,8 @@
 #!/bin/bash
 # Flow (不老 II) で構造由来の 641 次元を作り直す。
 #
-#   qsub -v SEED=0,TAG=flow_s0,LIMIT=10 scripts/flow/extract_seed.sh
-#   qsub -v SEED=1,TAG=flow_s1          scripts/flow/extract_seed.sh
+#   qsub -v SEED=0,TAG=flow_s0,LIMIT=10 flow/scripts/extract_seed.sh
+#   qsub -v SEED=1,TAG=flow_s1          flow/scripts/extract_seed.sh
 #
 # SEED  拡散サンプリングの乱数の種 (04 に渡す)
 # TAG   出力先の接尾辞。data/features/esmfold2_<TAG> などに書く
@@ -13,7 +13,7 @@
 #
 # 計算ノードは aarch64 で、torch はセンターの NGC コンテナのものを使う。
 # 追加パッケージは /home/a958995/envs/dsp-sif の venv に入れてある。
-# 詳細は docs/DSP_ENV_FLOW.md を参照。
+# 詳細は flow/docs/ENV.md を参照。
 #PBS -q t2-mig
 #PBS -l select=1:ngpus=1
 #PBS -l walltime=12:00:00

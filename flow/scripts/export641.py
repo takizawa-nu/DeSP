@@ -14,7 +14,7 @@ fuwa 側では esmc6b_mean (614, 2560) の後ろに enc/dec/single を差し込�
 と組み直せば 3,201 次元になる (06_build_3201.py と同じ並び)。
 
 使い方:
-  python scripts/flow/export641.py --tags s0det s1det s2det --out results/<日付>_<名前>
+  python flow/scripts/export641.py --tags s0det s1det s2det --out results/<日付>_<名前>
 """
 import argparse
 import gzip

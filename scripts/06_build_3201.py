@@ -12,6 +12,7 @@ Notion「特徴量集めと、そこから得られた最良ベース手法の�
 
 出力: data/features/tomita3201/mean.npy (614, 3201)
 """
+import argparse
 import json
 import pathlib
 
@@ -20,14 +21,29 @@ import pandas as pd
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CSV = ROOT / "data/raw/garcia_si/PRO-35-e70453-s002.csv"
-EF2 = ROOT / "data/features/esmfold2"
-MPN = ROOT / "data/features/mpnn_ef2"
-ESM = ROOT / "data/features/esmc_6b"
-OUT = ROOT / "data/features/tomita3201"
 
 
 def main():
-    df = pd.read_csv(CSV)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--csv", default=str(CSV))
+    ap.add_argument("--struct-tag", default="",
+                    help="esmfold2<_tag> と mpnn_ef2<_tag> を読む。既定は無印")
+    ap.add_argument("--esmc", default="esmc_6b",
+                    help="data/features/<ここ>/mean.npy を読む")
+    ap.add_argument("--out-tag", default="",
+                    help="data/features/tomita3201<_tag> に書く。既定は無印")
+    ap.add_argument("--plddt-scale", type=float, default=1.0,
+                    help="pLDDT に掛ける。冨田さんの仕様は 100 (0〜100)。"
+                         "標準化と木の分岐はどちらも尺度に依らないので AUROC は変わらない")
+    args = ap.parse_args()
+
+    sfx = f"_{args.struct_tag}" if args.struct_tag else ""
+    EF2 = ROOT / f"data/features/esmfold2{sfx}"
+    MPN = ROOT / f"data/features/mpnn_ef2{sfx}"
+    ESM = ROOT / "data/features" / args.esmc
+    OUT = ROOT / f"data/features/tomita3201{'_' + args.out_tag if args.out_tag else ''}"
+
+    df = pd.read_csv(args.csv)
     n = len(df)
 
     esmc = np.load(ESM / "mean.npy")
@@ -45,7 +61,7 @@ def main():
             missing.append(i)
             continue
         a = np.load(f1)
-        plddt[i, 0] = a["plddt_ca"].astype(np.float32).mean()
+        plddt[i, 0] = a["plddt_ca"].astype(np.float32).mean() * args.plddt_scale
         single[i] = a["single"].astype(np.float32).mean(axis=0)
         b = np.load(f2)
         enc[i] = b["enc"].astype(np.float32).mean(axis=0)
@@ -67,6 +83,11 @@ def main():
                   "ef2_conf_single_mean(384)"],
         "total": 3201,
         "source": "冨田さんの Notion に書かれた np.hstack の順序",
+        "struct_tag": args.struct_tag,
+        "esmc": args.esmc,
+        "plddt_scale": args.plddt_scale,
+        "esmfold2_dir": str(EF2.relative_to(ROOT)),
+        "mpnn_dir": str(MPN.relative_to(ROOT)),
     }, ensure_ascii=False, indent=1), encoding="utf8")
     print(f"{X.shape} -> {OUT/'mean.npy'}")
     for nm, blk in [("plddt", plddt), ("esmc6b", esmc), ("mpnn_enc", enc),

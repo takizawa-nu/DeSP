@@ -60,6 +60,8 @@ def main():
     ap.add_argument("--features", required=True)
     ap.add_argument("--subset", default="all614", choices=["all614", "no_pdb"])
     ap.add_argument("--tag", default="")
+    ap.add_argument("--out", default="",
+                    help="書き出し先 (リポジトリ相対)。既定は results/2026-12-16_eval_<tag>")
     args = ap.parse_args()
 
     full = pd.read_csv(CSV)
@@ -104,7 +106,7 @@ def main():
         print(f"{nm:14s} {m:8.3f} {s:7.3f} {w:12.3f}")
 
     tag = args.tag or f"{args.features.replace(',', '+')}_{args.subset}"
-    out = ROOT / "results" / f"2026-12-16_eval_{tag}"
+    out = ROOT / args.out if args.out else ROOT / "results" / f"2026-12-16_eval_{tag}"
     out.mkdir(parents=True, exist_ok=True)
     per.to_csv(out / "per_article.csv", index=False)
     (out / "metrics.json").write_text(json.dumps({
