@@ -791,11 +791,30 @@ fuwa 側で既存の 2,560 次元と結合し、`03_eval_features.py` で研究�
 **基準はこちらの 0.800。** 種を振ったときの AUROC の幅が 0.017 を含むなら、
 段階 B の差は乱数で説明できることになる。
 
-### 止まっている点
+### 配列 CSV は Europe PMC から取れる
 
-論文の配列 CSV (`PRO-35-e70453-s002.csv`) が Flow 側に無い。
-`data/` は `.gitignore` なのでリポジトリには入らず、出版社のページは自動取得を拒否する。
-**fuwa 側か手元からの転送待ち。**
+出版社 (Wiley) のページは自動取得を 403 で拒否するが、この論文は **PMC12817478** として
+公開されており、Europe PMC の `supplementaryFiles` から zip で取得できた。
+sha256 は `DSP_DATA.md` の記載と一致 (150,634 B)。**転送は要らない。**
+
+```bash
+curl -sL "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12817478/supplementaryFiles" -o suppl.zip
+unzip -j suppl.zip "PRO-35-e70453-s002.csv" -d data/raw/garcia_si/
+```
+
+### 2026-12-18 に測ったこと (10 本)
+
+| 比較 | pTM 平均の差 (中位数) | 採用サンプルの一致 |
+|---|---|---|
+| Flow 種 0 対 fuwa | 4.50e-03 | 0/10 (偶然なら 1.25) |
+| Flow 種 0 対 種 0 (2 回目) | 3.32e-04 | 8/10 |
+| Flow 種 0 対 種 1 | 4.77e-03 | 2/10 |
+| Flow fp8 対 bf16 | 1.39e-03 | 8/10 |
+
+**機械差は種差と区別が付かない** (4.50e-03 対 4.77e-03)。
+**回し直すだけで 2/10 本の採用サンプルが入れ替わる。**
+`torch.use_deterministic_algorithms(True)` を入れると同じ種で完全に再現し、
+1.4〜1.7 倍遅くなるだけなので、本番の 614 本 × 種 0/1/2 はこの設定で回している。
 
 ---
 

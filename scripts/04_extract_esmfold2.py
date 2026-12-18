@@ -28,6 +28,7 @@
 """
 import argparse
 import json
+import os
 import pathlib
 import time
 
@@ -57,6 +58,12 @@ def main():
     # --tag "" とした時だけ、既存の data/features/esmfold2 を使う。
     ap.add_argument("--tag", default=None,
                     help='出力先の接尾辞。既定は "seed<種>"。"" で接尾辞なし')
+    # GPU のカーネルには実行ごとにゆらぐものがあり、同じ種で回し直しても
+    # pTM が 0.001〜0.005 動く (results/2026-12-18_flow-seed-setup)。
+    # これを止めると種だけが効くようになる。1.4〜1.7 倍遅くなる。
+    # 併せて CUBLAS_WORKSPACE_CONFIG=:4096:8 を環境変数で渡すこと。
+    ap.add_argument("--deterministic", action="store_true",
+                    help="決定的なカーネルだけを使う (同じ種なら完全に再現する)")
     ap.add_argument("--no-pdb", action="store_true")
     # ESMFold2 は fp8 の言語モデルで学習されている (model.py の set_esmc_precision
     # の注記)。既定の fp8 のままにする。計算能力 8.9 未満では upcast されるので
@@ -76,6 +83,12 @@ def main():
 
     if args.device == "cpu":
         torch.set_num_threads(args.threads)
+
+    if args.deterministic:
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        print("決定的アルゴリズムを要求した "
+              f"(CUBLAS_WORKSPACE_CONFIG={os.environ.get('CUBLAS_WORKSPACE_CONFIG')})",
+              flush=True)
 
     tag = f"seed{args.seed}" if args.tag is None else args.tag
     suffix = f"_{tag}" if tag else ""
@@ -178,6 +191,7 @@ def main():
         "sample_selection": "pTM 最大",
         "seed": args.seed,
         "seed_scope": "配列 1 本ごとに torch.manual_seed(seed)",
+        "deterministic": args.deterministic,
         "esmc_precision": args.esmc_precision,
         "offload_esmc": (args.device == "cuda" and not args.no_offload),
         "single": "ConfidenceHead.row_attention_pooling の出力 (384 次元)",

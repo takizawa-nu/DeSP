@@ -9,6 +9,7 @@
 # LIMIT 先頭 N 本だけ回す (0 なら 614 本すべて)
 # PREC  ESM-C の数値形式 (既定 fp8。冨田さんの既定に合わせる)
 # CSV   配列の CSV (既定は論文の SI。動作確認でダミーを使うとき差し替える)
+# DET   1 なら決定的なカーネルだけを使う (同じ種なら完全に再現。1.4〜1.7 倍遅い)
 #
 # 計算ノードは aarch64 で、torch はセンターの NGC コンテナのものを使う。
 # 追加パッケージは /home/a958995/envs/dsp-sif の venv に入れてある。
@@ -27,6 +28,9 @@ TAG="${TAG:-seed${SEED}}"
 LIMIT="${LIMIT:-0}"
 PREC="${PREC:-fp8}"
 CSV="${CSV:-data/raw/garcia_si/PRO-35-e70453-s002.csv}"
+DET="${DET:-0}"
+DET_ARG=()
+[ "$DET" = "1" ] && DET_ARG=(--deterministic)
 
 SIF=/home/center/opt/aarch64/cores/pytorch-gpu/2.12.0/pytorch_26.05-py3.sif
 PY=/home/a958995/envs/dsp-sif/bin/python
@@ -40,6 +44,7 @@ run() {
     --env HF_HOME=/home/a958995/hf \
     --env TRITON_LIBCUDA_PATH="$LIBDIR" \
     --env DSP_MPNN_DIR="$MPNN_DIR" \
+    --env CUBLAS_WORKSPACE_CONFIG=:4096:8 \
     "$SIF" "$PY" -I "$@"
 }
 
@@ -52,7 +57,8 @@ LIM_ARG=()
 
 # VRAM 20.5 GiB あるので ESM-C の CPU 退避は要らない
 run scripts/04_extract_esmfold2.py --device cuda --seed "$SEED" --tag "$TAG" \
-    --csv "$CSV" --esmc-precision "$PREC" --no-offload "${LIM_ARG[@]}"
+    --csv "$CSV" --esmc-precision "$PREC" --no-offload \
+    "${DET_ARG[@]}" "${LIM_ARG[@]}"
 date
 
 # ProteinMPNN は構造だけ入れ替える。デコード順の種は冨田さんと同じ 0 に固定する。
