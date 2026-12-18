@@ -12,11 +12,18 @@
 どちらもフックで取る。backbone_noise は既定の 0.00 (座標に雑音を足さない)。
 デコード順は乱数なので、種を固定する。
 
+入力の構造と出力先は --struct-tag / --tag で切り替える。既定は接尾辞なしで、
+これまでと同じ data/structures/esmfold2 を読み data/features/mpnn_ef2 に書く。
+ProteinMPNN の置き場所は --mpnn-dir (または環境変数 DSP_MPNN_DIR) で指定する。
+
 使い方:
   ./.venv/bin/python -I scripts/05_extract_mpnn.py --device cuda
+  ./.venv/bin/python -I scripts/05_extract_mpnn.py --device cuda \
+      --mpnn-dir /home/a958995/ProteinMPNN --struct-tag flow_s0
 """
 import argparse
 import json
+import os
 import pathlib
 import sys
 import time
@@ -26,19 +33,33 @@ import pandas as pd
 import torch
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MPNN = pathlib.Path("/mnt/hdd/daina/ProteinMPNN")
+MPNN_DEFAULT = os.environ.get("DSP_MPNN_DIR", "/mnt/hdd/daina/ProteinMPNN")
 CSV = ROOT / "data/raw/garcia_si/PRO-35-e70453-s002.csv"
-PDB = ROOT / "data/structures/esmfold2"
-OUT = ROOT / "data/features/mpnn_ef2"
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--csv", default=str(CSV),
+                    help="配列の CSV (Name, sequence 列)。既定は論文の SI")
     ap.add_argument("--weights", default="v_48_020")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--mpnn-dir", default=MPNN_DEFAULT)
+    # 読む構造。data/structures/esmfold2<接尾辞> を指す。既定は接尾辞なし。
+    ap.add_argument("--struct-tag", default="")
+    # 出力先 data/features/mpnn_ef2<接尾辞>。既定は --struct-tag と同じ。
+    ap.add_argument("--tag", default=None)
     args = ap.parse_args()
+
+    MPNN = pathlib.Path(args.mpnn_dir)
+    sfx_in = f"_{args.struct_tag}" if args.struct_tag else ""
+    tag_out = args.struct_tag if args.tag is None else args.tag
+    sfx_out = f"_{tag_out}" if tag_out else ""
+    PDB = ROOT / f"data/structures/esmfold2{sfx_in}"
+    OUT = ROOT / f"data/features/mpnn_ef2{sfx_out}"
+    print(f"構造 {PDB.relative_to(ROOT)} -> 特徴量 {OUT.relative_to(ROOT)} "
+          f"(デコード順の種 {args.seed})", flush=True)
 
     sys.path.insert(0, str(MPNN))
     from protein_mpnn_utils import ProteinMPNN, parse_PDB, tied_featurize
@@ -66,7 +87,7 @@ def main():
         lambda m, i: grabbed.__setitem__("dec", i[0].detach())
     )
 
-    df = pd.read_csv(CSV)
+    df = pd.read_csv(args.csv)
     OUT.mkdir(parents=True, exist_ok=True)
     rows = list(enumerate(zip(df["Name"], df["sequence"])))
     if args.limit:
@@ -111,7 +132,8 @@ def main():
 
     (OUT / "spec.json").write_text(json.dumps({
         "weights": args.weights, "backbone_noise": 0.0, "seed": args.seed,
-        "structures": "ESMFold2-Fast (pTM 最大のサンプル)",
+        "mpnn_dir": str(MPNN),
+        "structures": f"ESMFold2-Fast (pTM 最大のサンプル) {PDB.relative_to(ROOT)}",
         "enc": "encoder_layers[-1] の出力 h_V (128)",
         "dec": "W_out の入力 h_V (128)",
     }, ensure_ascii=False, indent=1), encoding="utf8")

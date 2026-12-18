@@ -14,9 +14,17 @@
 
 1 配列 1 ファイルで書くので、途中で止めても再開できる。
 
+拡散サンプリングは確率的なので、**乱数の種を --seed で固定する**。
+05_extract_mpnn.py と同じく、配列 1 本ごとに torch.manual_seed(seed) を呼ぶ。
+こうすると途中で止めて再開しても、各配列の結果は実行順に依らない。
+
+出力先は既定で種ごとに分かれる (data/features/esmfold2_seed0 など)。
+既存の data/features/esmfold2 を上書きしたいときだけ --tag "" を明示する。
+
 使い方:
   ./.venv/bin/python -I scripts/04_extract_esmfold2.py --device cpu --limit 1
-  ./.venv/bin/python -I scripts/04_extract_esmfold2.py --device cuda
+  ./.venv/bin/python -I scripts/04_extract_esmfold2.py --device cuda --seed 0
+  ./.venv/bin/python -I scripts/04_extract_esmfold2.py --device cuda --seed 1 --tag flow_s1
 """
 import argparse
 import json
@@ -29,8 +37,6 @@ import torch
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CSV = ROOT / "data/raw/garcia_si/PRO-35-e70453-s002.csv"
-OUT = ROOT / "data/features/esmfold2"
-PDB = ROOT / "data/structures/esmfold2"
 
 # 冨田さんの設定
 FOLD_KWARGS = dict(num_loops=3, num_diffusion_samples=8, num_sampling_steps=50)
@@ -39,9 +45,18 @@ FOLD_KWARGS = dict(num_loops=3, num_diffusion_samples=8, num_sampling_steps=50)
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", default="cpu")
+    ap.add_argument("--csv", default=str(CSV),
+                    help="配列の CSV (Name, sequence 列)。既定は論文の SI")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--threads", type=int, default=12)
+    # 拡散サンプリングの乱数の種。05_extract_mpnn.py と同じ書き方で、
+    # 配列 1 本ごとに torch.manual_seed(seed) を呼ぶ。
+    ap.add_argument("--seed", type=int, default=0)
+    # 出力先の接尾辞。既定は種ごとに分ける (_seed0 など)。
+    # --tag "" とした時だけ、既存の data/features/esmfold2 を使う。
+    ap.add_argument("--tag", default=None,
+                    help='出力先の接尾辞。既定は "seed<種>"。"" で接尾辞なし')
     ap.add_argument("--no-pdb", action="store_true")
     # ESMFold2 は fp8 の言語モデルで学習されている (model.py の set_esmc_precision
     # の注記)。既定の fp8 のままにする。計算能力 8.9 未満では upcast されるので
@@ -61,6 +76,13 @@ def main():
 
     if args.device == "cpu":
         torch.set_num_threads(args.threads)
+
+    tag = f"seed{args.seed}" if args.tag is None else args.tag
+    suffix = f"_{tag}" if tag else ""
+    OUT = ROOT / f"data/features/esmfold2{suffix}"
+    PDB = ROOT / f"data/structures/esmfold2{suffix}"
+    print(f"種 {args.seed}  出力先 {OUT.relative_to(ROOT)} / "
+          f"{PDB.relative_to(ROOT)}", flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
     PDB.mkdir(parents=True, exist_ok=True)
 
@@ -69,7 +91,7 @@ def main():
     # を持っているので、そちらを使う。
     from esm.models.esmfold2 import EsmFold2Model
 
-    df = pd.read_csv(CSV)
+    df = pd.read_csv(args.csv)
     rows = list(enumerate(zip(df["Name"], df["sequence"])))[args.start:]
     if args.limit:
         rows = rows[: args.limit]
@@ -109,6 +131,7 @@ def main():
             skipped += 1
             continue
         ts = time.time()
+        torch.manual_seed(args.seed)      # 拡散サンプリングの乱数を固定する
         grabbed.clear()
         with torch.no_grad():
             out = model.infer_protein(seq, **FOLD_KWARGS)
@@ -153,6 +176,10 @@ def main():
         "model": "biohub/ESMFold2-Fast",
         "fold_kwargs": FOLD_KWARGS,
         "sample_selection": "pTM 最大",
+        "seed": args.seed,
+        "seed_scope": "配列 1 本ごとに torch.manual_seed(seed)",
+        "esmc_precision": args.esmc_precision,
+        "offload_esmc": (args.device == "cuda" and not args.no_offload),
         "single": "ConfidenceHead.row_attention_pooling の出力 (384 次元)",
         "plddt_ca": "plddt_ca (代表原子 = CA の pLDDT)",
     }, ensure_ascii=False, indent=1), encoding="utf8")
