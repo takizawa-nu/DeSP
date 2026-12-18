@@ -29,6 +29,8 @@ def main():
     ap.add_argument("--struct-tag", default="",
                     help="esmfold2<_tag> と mpnn_ef2<_tag> を読む。既定は無印。"
                          "カンマ区切りで複数渡すと、構造由来の 641 次元をその平均にする")
+    ap.add_argument("--mpnn-tag", default=None,
+                    help="mpnn_ef2<_tag> を別のタグから読む。既定は --struct-tag と同じ")
     ap.add_argument("--esmc", default="esmc_6b",
                     help="data/features/<ここ>/mean.npy を読む")
     ap.add_argument("--out-tag", default="",
@@ -39,8 +41,11 @@ def main():
     args = ap.parse_args()
 
     tags = [t.strip() for t in args.struct_tag.split(",")]
+    mtags = tags if args.mpnn_tag is None else [t.strip() for t in args.mpnn_tag.split(",")]
+    assert len(mtags) == len(tags), "--struct-tag と --mpnn-tag の数が合わない"
     dirs = [(ROOT / f"data/features/esmfold2{'_' + t if t else ''}",
-             ROOT / f"data/features/mpnn_ef2{'_' + t if t else ''}") for t in tags]
+             ROOT / f"data/features/mpnn_ef2{'_' + m if m else ''}")
+            for t, m in zip(tags, mtags)]
     EF2, MPN = dirs[0]
     ESM = ROOT / "data/features" / args.esmc
     OUT = ROOT / f"data/features/tomita3201{'_' + args.out_tag if args.out_tag else ''}"

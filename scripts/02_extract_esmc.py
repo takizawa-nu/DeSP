@@ -37,6 +37,11 @@ def main():
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--limit", type=int, default=0, help="先頭 N 本だけ (検証用)")
     ap.add_argument("--threads", type=int, default=12)
+    ap.add_argument("--dtype", default="auto", choices=["auto", "fp32", "bf16"],
+                    help="auto は esm に任せる (cpu なら fp32、cuda なら bf16)。"
+                         "fp32 を cuda で使うときは CPU に載せてから移す (重み 23.7 GiB)")
+    ap.add_argument("--out-name", default="",
+                    help="data/features/<ここ> に書く。既定は --model と同じ")
     args = ap.parse_args()
 
     if args.device == "cpu":
@@ -56,9 +61,16 @@ def main():
     # device は必ず from_pretrained に渡す。省略すると CUDA があれば CUDA に載せ
     # ようとするので、6B (fp32 で 23.7 GB) は .to("cpu") に到達する前に OOM する。
     # CPU のときは dtype=None (fp32)、CUDA のときは bf16 にキャストされる。
-    client = ESMC.from_pretrained(
-        args.model, device=args.device, use_flash_attn=False
-    ).eval()
+    if args.dtype == "fp32" and args.device != "cpu":
+        # from_pretrained に cuda を渡すと bf16 にされるので、CPU に載せてから移す
+        client = ESMC.from_pretrained(args.model, device="cpu", use_flash_attn=False)
+        client = client.to(torch.float32).to(args.device).eval()
+    else:
+        client = ESMC.from_pretrained(
+            args.model, device=args.device, use_flash_attn=False
+        ).eval()
+        if args.dtype == "bf16":
+            client = client.to(torch.bfloat16)
     dev = next(client.parameters()).device
     dt = next(client.parameters()).dtype
     n_par = sum(p.numel() for p in client.parameters())
@@ -89,7 +101,9 @@ def main():
     assert mean.shape == (len(seqs), per_res.shape[1])
 
     # --limit は検証用。本番の特徴量を上書きしないよう別ディレクトリに書く。
-    name = args.model if not args.limit else f"{args.model}_limit{args.limit}"
+    name = args.out_name or args.model
+    if args.limit:
+        name = f"{name}_limit{args.limit}"
     out = ROOT / "data/features" / name
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "per_residue.npy", per_res)
@@ -97,6 +111,8 @@ def main():
     np.save(out / "mean.npy", mean)
     (out / "names.json").write_text(json.dumps({
         "model": args.model,
+        "device": args.device,
+        "dtype": str(dt),
         "n_sequences": len(seqs),
         "n_residues": int(per_res.shape[0]),
         "dim": int(per_res.shape[1]),
