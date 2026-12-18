@@ -79,7 +79,21 @@ def main():
     # 本家のコメントに「pLDDT unchanged」と検証済みの記載がある。
     ap.add_argument("--no-offload", action="store_true",
                     help="ESM-C の退避をやめる (VRAM に余裕がある場合)")
+    # 冨田さんは import の前に triton の op override を外している
+    # (Notion「特徴量集めと…」§実行環境)。GB200 は計算能力 10.0 なので、
+    # 既定のままだと fp8 の triton カーネルが実際に走る。外すと素の実装に落ちる。
+    ap.add_argument("--no-triton", action="store_true",
+                    help="triton の op override を外す (冨田さんと同じ)")
+    # 冨田さんは transformers 5.19.0 の HF アダプタ経由で読み込んでいる。
+    # こちらの既定は esm の EsmFold2Model (ネイティブ) である。
+    ap.add_argument("--hf-adapter", action="store_true",
+                    help="EsmFold2HFAdapter 経由で読む (transformers >= 5.16 が要る)")
     args = ap.parse_args()
+
+    if args.no_triton:
+        import torch._native.registry as _reg
+        _reg.deregister_op_overrides(disable_dsl_names="triton")
+        print("triton の op override を外した", flush=True)
 
     if args.device == "cpu":
         torch.set_num_threads(args.threads)
@@ -102,7 +116,12 @@ def main():
     # EsmFold2HFAdapter.from_pretrained は upstream transformers 5.16 を要求するが
     # 手元は 4.57。ネイティブの EsmFold2Model が同じ infer_protein / output_to_pdb
     # を持っているので、そちらを使う。
-    from esm.models.esmfold2 import EsmFold2Model
+    if args.hf_adapter:
+        import transformers
+        from esm.models.esmfold2 import EsmFold2HFAdapter as EsmFold2Model
+        print(f"HF アダプタ経由 (transformers {transformers.__version__})", flush=True)
+    else:
+        from esm.models.esmfold2 import EsmFold2Model
 
     df = pd.read_csv(args.csv)
     rows = list(enumerate(zip(df["Name"], df["sequence"])))[args.start:]
@@ -192,6 +211,8 @@ def main():
         "seed": args.seed,
         "seed_scope": "配列 1 本ごとに torch.manual_seed(seed)",
         "deterministic": args.deterministic,
+        "no_triton": args.no_triton,
+        "hf_adapter": args.hf_adapter,
         "esmc_precision": args.esmc_precision,
         "offload_esmc": (args.device == "cuda" and not args.no_offload),
         "single": "ConfidenceHead.row_attention_pooling の出力 (384 次元)",
