@@ -46,6 +46,17 @@ def line(t):
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run", default="", help="段階 C の書き出し先 (リポジトリ相対)")
+    ap.add_argument("--base", default="", help="ベース 3,201 次元の per_article.csv")
+    a = ap.parse_args()
+    global RUN, BASE
+    if a.run:
+        RUN = ROOT / a.run
+    if a.base:
+        BASE = ROOT / a.base
+
     tr = pd.read_csv(RUN / "bo250_trials.csv")
     per = pd.read_csv(RUN / "bo250_result.csv")
     base = pd.read_csv(BASE)

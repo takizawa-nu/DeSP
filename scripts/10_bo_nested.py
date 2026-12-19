@@ -253,7 +253,18 @@ def main():
     ap.add_argument("--rho-min", type=float, default=0.5)
     ap.add_argument("--articles", default="", help="カンマ区切りで外側 fold を限定")
     ap.add_argument("--force", action="store_true", help="済んだ fold もやり直す")
+    ap.add_argument("--features", default="tomita3201",
+                    help="data/features/<ここ>/mean.npy を読む")
+    ap.add_argument("--out", default="", help="書き出し先 (リポジトリ相対)")
     args = ap.parse_args()
+
+    global NCACHE, OUT
+    sfx = "" if args.features == "tomita3201" else f"_{args.features}"
+    bo.FEAT = ROOT / f"data/features/{args.features}/mean.npy"
+    bo.CACHE = ROOT / f"data/bo250_cache{sfx}.npz"
+    NCACHE = ROOT / f"data/bo250_nested_cache{sfx}"
+    if args.out:
+        OUT = ROOT / args.out
 
     if args.cmd == "report":
         report()

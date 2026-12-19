@@ -232,7 +232,15 @@ def main():
     ap.add_argument("--repeat", type=int, default=2)
     ap.add_argument("--rho-min", type=float, default=0.5)
     ap.add_argument("--out", default="")
+    ap.add_argument("--features", default="tomita3201",
+                    help="data/features/<ここ>/mean.npy を読む")
     args = ap.parse_args()
+
+    # 特徴量を切り替えたら cache も別にする (fold ごとの重要度と相関行列は中身依存)
+    global FEAT, CACHE
+    FEAT = ROOT / f"data/features/{args.features}/mean.npy"
+    sfx = "" if args.features == "tomita3201" else f"_{args.features}"
+    CACHE = ROOT / f"data/bo250_cache{sfx}.npz"
 
     if args.cmd == "build-cache":
         build_cache()
@@ -282,7 +290,9 @@ def main():
           f"(第 {study.best_trial.number} 試行)")
 
     val, per, picks = objective(study.best_params, data, cache, per_article=True)
-    out = ROOT / "results" / (args.out or "2026-12-17_stage-c-bo250")
+    # --out はリポジトリ相対でも results/ 相対でも受ける
+    out = (ROOT / args.out if "/" in args.out
+           else ROOT / "results" / (args.out or "2026-12-17_stage-c-bo250"))
     out.mkdir(parents=True, exist_ok=True)
     study.trials_dataframe().to_csv(out / "bo250_trials.csv", index=False)
     per.to_csv(out / "bo250_result.csv", index=False)

@@ -1,0 +1,17 @@
+{
+  "best_value": 0.8142233579416591,
+  "params": {
+    "w_auc": 0.0,
+    "w_t": 0.0,
+    "w_lr": 1.0,
+    "w_xgb": 0.20334173053880863,
+    "off_pLDDT": 1.0,
+    "off_esmc6b": -1.0,
+    "off_mpnn_enc": 0.9999999999999998,
+    "off_mpnn_dec": -1.0,
+    "off_single_states": 0.33291169032330115,
+    "rho_max": 0.6064293925532994
+  },
+  "n_trials": 200,
+  "rho_min": 0.5
+}
