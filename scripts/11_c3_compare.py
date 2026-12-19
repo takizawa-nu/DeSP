@@ -14,7 +14,12 @@
 使い方
 ------
   ./.venv/bin/python -I scripts/11_c3_compare.py
+  ./.venv/bin/python -I scripts/11_c3_compare.py \
+      --base flow/results/2026-12-18_flow-baseline/03_tomita3201_s0det/per_article.csv \
+      --c2   flow/results/2026-12-19_stage-c \
+      --c3   flow/results/2026-12-19_stage-c3
 """
+import argparse
 import json
 import pathlib
 
@@ -33,6 +38,20 @@ def summary(c, n):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default=None, help="ベースの per_article.csv (リポジトリ相対)")
+    ap.add_argument("--c2", default=None, help="段階 C-2 の出力ディレクトリ (リポジトリ相対)")
+    ap.add_argument("--c3", default=None, help="段階 C-3 の出力ディレクトリ (リポジトリ相対)")
+    args = ap.parse_args()
+
+    global BASE, C2, C3
+    if args.base:
+        BASE = ROOT / args.base
+    if args.c2:
+        C2 = ROOT / args.c2
+    if args.c3:
+        C3 = ROOT / args.c3
+
     base = pd.read_csv(BASE)[["article", "n", "auroc_logit_avg"]]
     base = base.rename(columns={"auroc_logit_avg": "base"})
     c2 = pd.read_csv(C2 / "bo250_result.csv")[["article", "auroc_logit_avg"]]
@@ -116,7 +135,9 @@ def main():
         sets.append(set(json.loads(f.read_text(encoding="utf8"))["selected_idx"]))
     common = set.intersection(*sets) if sets else set()
     print(f"  共通 {len(common)} 次元 / 各 fold 250 次元")
-    print(f"  (段階 C-2 の 11 fold 共通は 11 次元、冨田さんの報告は 32 次元)")
+    z = np.load(C2 / "bo250_selected_idx.npz")
+    c2common = set.intersection(*[set(z[k].tolist()) for k in z.files])
+    print(f"  (段階 C-2 の 11 fold 共通は {len(c2common)} 次元、冨田さんの報告は 32 次元)")
 
     m.to_csv(C3 / "compare.csv", index=False)
     print(f"\n-> {C3 / 'compare.csv'}")
