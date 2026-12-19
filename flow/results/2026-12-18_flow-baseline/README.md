@@ -198,6 +198,71 @@ ESM C 6B 単独のときに fp32 が bf16 より悪かった (§3.8) のと同�
 
 所要時間は ESMFold2 が 24.1 分 (bf16、`--deterministic`)、ProteinMPNN が 2.2 分。
 
+## 3.10 `ef2_conf_single` の取り出し位置は正しい。ずれているのは `mpnn_dec`
+
+残った候補「`ef2_conf_single` の取り出し位置」を、**コードと係数の両方から**確かめた。
+
+### コードの上では同じ op である
+
+冨田さんの記述は「信頼度ヘッドの `single_states` (`EsmFold2RowAttentionPooling` の出力)」。
+transformers 5.19.0 の実装を読むと、`EsmFold2ConfidenceHead.forward` の中にそのままある。
+
+```python
+# transformers/models/esmfold2/modeling_esmfold2.py:1453
+single_states = self.row_attention_pooling(pair_states, token_mask)
+```
+
+こちらが使っている esm パッケージ側も同じ行である。
+
+```python
+# esm/models/esmfold2/model.py:223
+single = self.row_attention_pooling(pair, mask)
+```
+
+`04_extract_esmfold2.py` は `confidence_head.row_attention_pooling` に forward フックを掛けて
+この出力を取っている。**同じ op の同じ出力で、間に層は挟まっていない。**
+`single` はこの後 `plddt_ln` / `resolved_ln` を通って pLDDT と resolved になるだけで、
+返り値の辞書には入らない (だからフックで取るしかない)。
+採用するサンプルも pTM 最大の 1 本で、冨田さんと同じである。
+
+### 係数ノルムでも一致する
+
+AUROC と違い、**614 件すべてで 1 回学習したときのブロックごとの係数** は乱数を含まない。
+冨田さんが報告しているこの表と照合した (`scripts/07_block_gain.py`、8 通りの特徴量で実行)。
+
+| ブロック | こちらの範囲 (8 通り) | 冨田さん | 判定 |
+|---|---|---|---|
+| `esmfold2_plddt_ca` | 0.037 - 0.044 | 0.025 | やや上 (1 次元) |
+| `esmc6b_mean` | 4.248 - 4.361 | 4.210 | ほぼ一致 |
+| `mpnn_enc_mean` | 1.106 - 1.171 | 1.131 | **一致** |
+| `mpnn_dec_mean` | **0.974 - 1.106** | **1.244** | **8 通りすべて下** |
+| `ef2_conf_single_mean` | **1.016 - 1.099** | **1.044** | **一致 (ど真ん中)** |
+
+係数絶対値の平均も `ef2_conf_single_mean` は 0.038 - 0.041 対 0.039 で揃う。
+**→ `ef2_conf_single` の候補は消えた。取り出し位置は正しい。**
+
+### 代わりに gain での照合が使えないことが分かった
+
+同じ 8 通りで `ef2_conf_single_mean` の gain を並べると **149.6 / 169.1 / 192.8 / 206.4 /
+242.2 / 259.0 / 265.1 / 297.2** で、冨田さんの 209.8 を挟んで倍近く振れる。
+XGBoost の gain は木の分岐の取り合いで決まるので、入力がわずかに変わると大きく動く。
+
+<b>fuwa 側の記録にある「`ef2_conf_single_mean` の gain が 208.8 対 209.8 でほぼ一致」は偶然だった。</b>
+gain は照合の根拠に使えない。使うなら LogReg の係数ノルムの方である。
+
+### 新しい手がかり: `mpnn_dec_mean`
+
+`mpnn_dec_mean` だけは 8 通りすべてが冨田さんより下にある (0.974 - 1.106 対 1.244、
+係数絶対値も 0.067 - 0.078 対 0.087)。**同じ ProteinMPNN の同じ実行から取る `mpnn_enc_mean` は
+一致している**ので、構造の違いでもデコード順の種でもない。デコーダー側の取り出し方の違いである。
+
+こちらは `W_out` の forward 前フックで、`model(...)` (教師強制のデコード) の
+デコーダー 3 層を通った後の `h_V` を取っている。ProteinMPNN には他に
+`conditional_probs` と `unconditional_probs` という経路があり、
+`unconditional_probs` は配列情報を使わない (= デコード順の乱数に依存しない)。
+冨田さんは「デコード順序の乱数に依存する」と書いているので教師強制のはずだが、
+**ここが次に確かめる所になった。**
+
 ## 4. XGBoost 単独の不安定さ
 
 XGBoost 単独は種で 0.733 / 0.779 / 0.738 と 0.046 も振れる。
@@ -246,9 +311,9 @@ qsub flow/scripts/eval.sh
 ## 8. 次にやること
 
 1. **冨田さんとの残り 0.015 の出所を詰める。**
-   残る候補: ① `ef2_conf_single` の取り出し位置 ② 冨田さん側の揺れ
+   残る候補: ① **`mpnn_dec_mean` の取り出し方** (§3.10 で新たに出た) ② 冨田さん側の揺れ
    (本人も「+0.013 はノイズの範囲」と書いている)。
    消えた候補: ~~ESM C の精度~~ (§3.8)、~~transformers の版~~・~~triton~~・~~ESMFold2 の精度~~ (§3.9)、
-   ~~拡散の種~~・~~デコード順の種~~ (§3.6-3.7)
+   ~~拡散の種~~・~~デコード順の種~~ (§3.6-3.7)、~~`ef2_conf_single` の取り出し位置~~ (§3.10)
 2. ~~種を増やして平均する~~ → §3.5 で済ませた。XGBoost 単独は安定するが、ロジット平均は動かない。
 3. 段階 C (ベイズ最適化で 250 次元) は、冨田さんの該当ページを読んでから。
