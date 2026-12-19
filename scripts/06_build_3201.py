@@ -48,7 +48,9 @@ def main():
             for t, m in zip(tags, mtags)]
     EF2, MPN = dirs[0]
     ESM = ROOT / "data/features" / args.esmc
-    OUT = ROOT / f"data/features/tomita3201{'_' + args.out_tag if args.out_tag else ''}"
+    # 接尾辞だけを受ける。間違えて tomita3201_ ごと渡しても二重にしない。
+    out_tag = args.out_tag.removeprefix("tomita3201_")
+    OUT = ROOT / f"data/features/tomita3201{'_' + out_tag if out_tag else ''}"
 
     df = pd.read_csv(args.csv)
     n = len(df)

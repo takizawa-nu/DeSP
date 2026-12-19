@@ -50,6 +50,9 @@ def main():
     ap.add_argument("--struct-tag", default="")
     # 出力先 data/features/mpnn_ef2<接尾辞>。既定は --struct-tag と同じ。
     ap.add_argument("--tag", default=None)
+    # デコーダーの経路。forward = 教師強制 (冨田さんの仕様)。
+    # uncond = unconditional_probs (配列情報なし、デコード順にも依存しない)。
+    ap.add_argument("--mode", default="forward", choices=["forward", "uncond"])
     args = ap.parse_args()
 
     MPNN = pathlib.Path(args.mpnn_dir)
@@ -116,8 +119,12 @@ def main():
         randn = torch.randn(chain_M.shape, device=dev)
         grabbed.clear()
         with torch.no_grad():
-            model(X, S, mask, chain_M * chain_M_pos, residue_idx,
-                  chain_encoding_all, randn)
+            if args.mode == "uncond":
+                # 配列情報を使わない経路。デコード順の乱数も入らない。
+                model.unconditional_probs(X, mask, residue_idx, chain_encoding_all)
+            else:
+                model(X, S, mask, chain_M * chain_M_pos, residue_idx,
+                      chain_encoding_all, randn)
 
         m = mask[0].bool().cpu().numpy()
         enc = grabbed["enc"][0].float().cpu().numpy()[m]    # (L, 128)
@@ -134,8 +141,10 @@ def main():
         "weights": args.weights, "backbone_noise": 0.0, "seed": args.seed,
         "mpnn_dir": str(MPNN),
         "structures": f"ESMFold2-Fast (pTM 最大のサンプル) {PDB.relative_to(ROOT)}",
+        "mode": args.mode,
         "enc": "encoder_layers[-1] の出力 h_V (128)",
-        "dec": "W_out の入力 h_V (128)",
+        "dec": ("W_out の入力 h_V (128)" if args.mode == "forward"
+                else "unconditional_probs の W_out の入力 h_V (128)"),
     }, ensure_ascii=False, indent=1), encoding="utf8")
     print(f"\n完了 {done} 本 (飛ばした: {skipped}) 所要 {(time.time()-t0)/60:.1f} 分")
 
