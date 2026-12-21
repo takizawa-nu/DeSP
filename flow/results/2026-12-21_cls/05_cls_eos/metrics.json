@@ -1,0 +1,34 @@
+{
+  "features": "esmc_6b_ends_cls,esmc_6b_ends_eos",
+  "subset": "all614",
+  "n": 614,
+  "n_success": 269,
+  "n_dims": 5120,
+  "blocks": [
+    [
+      "esmc_6b_ends_cls",
+      2560
+    ],
+    [
+      "esmc_6b_ends_eos",
+      2560
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.7105872868417616,
+      "sd": 0.13376057256126275,
+      "weighted": 0.709945077242672
+    },
+    "xgboost": {
+      "mean": 0.6141688117730678,
+      "sd": 0.06432138167585481,
+      "weighted": 0.6238196766820836
+    },
+    "logit_avg": {
+      "mean": 0.7129488325984531,
+      "sd": 0.11806446747501291,
+      "weighted": 0.7127174386695107
+    }
+  }
+}

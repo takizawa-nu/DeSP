@@ -14,6 +14,15 @@
   mean.npy         (N, D)        fp32   残基平均。冨田さんの *_mean に相当
   names.json                            行の順序 (CSV の Name) と仕様の記録
 
+--save-ends を付けると、捨てている両端も保存する。
+
+  bos.npy          (N, D)        fp32   BOS (= CLS) の表現
+  eos.npy          (N, D)        fp32   EOS の表現
+
+さらに data/features/<name>_cls/ と <name>_eos/ に、それぞれを mean.npy という
+名前で書き出す。03_eval_features.py は <dir>/mean.npy しか読まないので、
+--features にそのまま渡せるようにするための置き方である (中身は平均ではない)。
+
 使い方:
   ./.venv/bin/python -I scripts/02_extract_esmc.py --model esmc_600m --device cuda
   ./.venv/bin/python -I scripts/02_extract_esmc.py --model esmc_6b   --device cpu
@@ -40,6 +49,8 @@ def main():
     ap.add_argument("--dtype", default="auto", choices=["auto", "fp32", "bf16"],
                     help="auto は esm に任せる (cpu なら fp32、cuda なら bf16)。"
                          "fp32 を cuda で使うときは CPU に載せてから移す (重み 23.7 GiB)")
+    ap.add_argument("--save-ends", action="store_true",
+                    help="捨てている BOS (CLS) と EOS の表現も保存する")
     ap.add_argument("--out-name", default="",
                     help="data/features/<ここ> に書く。既定は --model と同じ")
     args = ap.parse_args()
@@ -80,12 +91,17 @@ def main():
 
     cfg = LogitsConfig(sequence=False, return_embeddings=True)
     chunks, lengths = [], []
+    bos, eos = [], []
     t0 = time.time()
     with torch.no_grad():
         for i, s in enumerate(seqs):
             out = client.logits(client.encode(ESMProtein(sequence=s)), cfg)
             e = out.embeddings[0]              # (L+2, D): BOS + 残基 + EOS
             assert e.shape[0] == len(s) + 2, f"{e.shape} vs len {len(s)}"
+            if args.save_ends:
+                # 両端は 1 本につき 1 ベクトルしかないので fp32 のまま持つ
+                bos.append(e[0].float().cpu().numpy())
+                eos.append(e[-1].float().cpu().numpy())
             e = e[1:-1]                        # BOS/EOS を除外 -> (L, D)
             chunks.append(e.float().cpu().numpy().astype(np.float16))
             lengths.append(len(s))
@@ -109,6 +125,27 @@ def main():
     np.save(out / "per_residue.npy", per_res)
     np.save(out / "offsets.npy", offsets)
     np.save(out / "mean.npy", mean)
+
+    if args.save_ends:
+        B = np.stack(bos).astype(np.float32)
+        E = np.stack(eos).astype(np.float32)
+        assert B.shape == E.shape == mean.shape, (B.shape, E.shape, mean.shape)
+        np.save(out / "bos.npy", B)
+        np.save(out / "eos.npy", E)
+        # 03_eval_features.py は <dir>/mean.npy しか読まないので、
+        # そこに置いて --features から指せるようにする (中身は平均ではない)
+        for sub, arr, what in [("cls", B, "BOS (CLS) の表現"), ("eos", E, "EOS の表現")]:
+            d = ROOT / "data/features" / f"{name}_{sub}"
+            d.mkdir(parents=True, exist_ok=True)
+            np.save(d / "mean.npy", arr)
+            (d / "names.json").write_text(json.dumps({
+                "model": args.model, "device": args.device, "dtype": str(dt),
+                "parent": name, "dim": int(arr.shape[1]),
+                "spec": f"最終層・最終 norm 後の {what}。平均ではない。"
+                        "ファイル名が mean.npy なのは 03_eval_features.py の都合。",
+            }, ensure_ascii=False, indent=1), encoding="utf8")
+            print(f"  -> {d.relative_to(ROOT)}/mean.npy  ({arr.shape[1]} 次元)")
+
     (out / "names.json").write_text(json.dumps({
         "model": args.model,
         "device": args.device,
@@ -117,6 +154,7 @@ def main():
         "n_residues": int(per_res.shape[0]),
         "dim": int(per_res.shape[1]),
         "spec": "最終層・最終 norm 後 (esm の embeddings / last_hidden_state)。BOS/EOS 除外。",
+        "save_ends": bool(args.save_ends),
         "names": names,
     }, ensure_ascii=False, indent=1), encoding="utf8")
 
