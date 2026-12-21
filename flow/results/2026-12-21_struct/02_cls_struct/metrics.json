@@ -1,0 +1,34 @@
+{
+  "features": "esmc_6b_ends_cls,struct641_s0det",
+  "subset": "all614",
+  "n": 614,
+  "n_success": 269,
+  "n_dims": 3201,
+  "blocks": [
+    [
+      "esmc_6b_ends_cls",
+      2560
+    ],
+    [
+      "struct641_s0det",
+      641
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.7664579426183233,
+      "sd": 0.098689976833051,
+      "weighted": 0.7545263118541552
+    },
+    "xgboost": {
+      "mean": 0.6580323404287408,
+      "sd": 0.1741864163026201,
+      "weighted": 0.6571731593883406
+    },
+    "logit_avg": {
+      "mean": 0.7544840857550212,
+      "sd": 0.10419290227274018,
+      "weighted": 0.7510887114660114
+    }
+  }
+}
