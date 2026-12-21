@@ -1,0 +1,34 @@
+{
+  "features": "resid_s0det_all_mean,resid_s0det_all_q10",
+  "subset": "all614",
+  "n": 614,
+  "n_success": 269,
+  "n_dims": 6402,
+  "blocks": [
+    [
+      "resid_s0det_all_mean",
+      3201
+    ],
+    [
+      "resid_s0det_all_q10",
+      3201
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.78561511267791,
+      "sd": 0.1308865226542534,
+      "weighted": 0.7741193424991164
+    },
+    "xgboost": {
+      "mean": 0.7217207645653818,
+      "sd": 0.1045582517982564,
+      "weighted": 0.7030410100266191
+    },
+    "logit_avg": {
+      "mean": 0.7679431075073427,
+      "sd": 0.13140687145934088,
+      "weighted": 0.7698500366607115
+    }
+  }
+}

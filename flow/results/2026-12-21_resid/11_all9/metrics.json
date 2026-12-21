@@ -1,0 +1,62 @@
+{
+  "features": "resid_s0det_all_mean,resid_s0det_all_sd,resid_s0det_all_min,resid_s0det_all_max,resid_s0det_all_q10,resid_s0det_all_q90,resid_s0det_all_wmean,resid_s0det_all_term,resid_s0det_all_w5min",
+  "subset": "all614",
+  "n": 614,
+  "n_success": 269,
+  "n_dims": 28809,
+  "blocks": [
+    [
+      "resid_s0det_all_mean",
+      3201
+    ],
+    [
+      "resid_s0det_all_sd",
+      3201
+    ],
+    [
+      "resid_s0det_all_min",
+      3201
+    ],
+    [
+      "resid_s0det_all_max",
+      3201
+    ],
+    [
+      "resid_s0det_all_q10",
+      3201
+    ],
+    [
+      "resid_s0det_all_q90",
+      3201
+    ],
+    [
+      "resid_s0det_all_wmean",
+      3201
+    ],
+    [
+      "resid_s0det_all_term",
+      3201
+    ],
+    [
+      "resid_s0det_all_w5min",
+      3201
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.7828869230668531,
+      "sd": 0.12752731773786724,
+      "weighted": 0.7640219833020168
+    },
+    "xgboost": {
+      "mean": 0.6918308156056444,
+      "sd": 0.16524135255416025,
+      "weighted": 0.6829132055464934
+    },
+    "logit_avg": {
+      "mean": 0.772116314013853,
+      "sd": 0.12185199310490516,
+      "weighted": 0.7561467674175001
+    }
+  }
+}
