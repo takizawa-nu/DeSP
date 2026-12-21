@@ -60,6 +60,10 @@ _spec = importlib.util.spec_from_file_location("audit", ROOT / "scripts/15_targe
 audit = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(audit)
 
+# 順序尺度を回帰で解くと学習器が基準 (分類) と変わってしまい、教師のぶんと
+# 学習器のぶんが混ざる。入れ子の二値に分解すれば学習器を基準と同一に保てる。
+NESTED = {"stage_nested": [1, 2, 3]}
+
 COLS = {"expressed": "Expressed", "soluble": "Soluble",
         "monomeric": "Monomeric", "cd": "CD", "nmr": "NMR"}
 PAPER6 = ["AlphaFold2 pLDDT 3 recycles", "AlphaFold2 pLDDT 25 recycles",
@@ -108,6 +112,9 @@ def main():
     ap.add_argument("--features", required=True)
     ap.add_argument("--target", default="success")
     ap.add_argument("--train-on", default=None, help="既定は --target と同じ")
+    ap.add_argument("--force-regression", action="store_true",
+                    help="二値の教師でも回帰 (Ridge / XGBRegressor) で学習する。"
+                         "順序尺度で下がったのが教師のせいか学習器のせいかの切り分け用")
     ap.add_argument("--restrict-to", default="",
                     help="この目標にデータがある設計だけを評価集団にする。"
                          "条件別の目標は「前の関門を通った設計」しか測れないので、"
@@ -125,17 +132,33 @@ def main():
     arts_all = df["article"].to_numpy()
 
     y_ev, have_ev, _ = get_target(df, args.target)
-    y_tr, have_tr, ordinal = get_target(df, train_on)
+    nested = train_on in NESTED
+    if nested:
+        s, have_tr, _ = get_target(df, "stage")
+        # 段階 >= k を 1 とする二値を、閾値ごとに作る
+        y_list = [(k, (s >= k).astype(float)) for k in NESTED[train_on]]
+        y_tr, ordinal = None, False
+    else:
+        y_tr, have_tr, ordinal = get_target(df, train_on)
+    if args.force_regression:
+        ordinal = True          # 教師は二値のまま、学習器だけ回帰にする
 
     if args.restrict_to:
         _, have_r, _ = get_target(df, args.restrict_to)
         have_ev = have_ev & have_r
         print(f"評価集団を {args.restrict_to} にデータがある設計に絞る")
 
+    if nested:
+        how = f"入れ子の二値 {NESTED[train_on]} に分解して分類で学習"
+    elif ordinal:
+        how = "回帰で学習" + (" (--force-regression)" if args.force_regression else "")
+    else:
+        how = "分類で学習"
+
     print(f"特徴量: {blocks} -> {X_all.shape[1]} 次元")
     print(f"評価する目標: {args.target}  データのある件数 {have_ev.sum()}/614")
     print(f"学習の教師  : {train_on}  データのある件数 {have_tr.sum()}/614"
-          f"  ({'順序尺度 -> 回帰' if ordinal else '二値 -> 分類'})")
+          f"  ({how})")
 
     # 評価する研究は「そのラベルが両クラス出てくる研究」だけ
     arts = []
@@ -155,7 +178,21 @@ def main():
         sc = StandardScaler().fit(Xtr)
         Ztr, Zte = sc.transform(Xtr), sc.transform(Xte)
 
-        if ordinal:
+        if nested:
+            # 閾値ごとに基準とまったく同じ学習器を当て、ロジットを全部平均する。
+            # 閾値 3 の一本だけなら基準とほぼ同じ目標になるので、
+            # 差が出たらそれは閾値 1・2 が足した情報のぶんである。
+            ls, bs = [], []
+            for k, yk in y_list:
+                lr = LogisticRegression(max_iter=5000).fit(Ztr, yk[tr])
+                bx = xgb.XGBClassifier(tree_method="hist", n_jobs=16, random_state=0,
+                                       eval_metric="logloss").fit(Xtr, yk[tr])
+                ls.append(logit(lr.predict_proba(Zte)[:, 1]))
+                bs.append(logit(bx.predict_proba(Xte)[:, 1]))
+            s_lr = np.mean(ls, axis=0)
+            s_bx = np.mean(bs, axis=0)
+            s_av = (s_lr + s_bx) / 2
+        elif ordinal:
             r = Ridge().fit(Ztr, y_tr[tr])
             g = xgb.XGBRegressor(tree_method="hist", n_jobs=16, random_state=0).fit(
                 Xtr, y_tr[tr])
@@ -210,7 +247,8 @@ def main():
         per.to_csv(out / "per_article.csv", index=False)
         (out / "metrics.json").write_text(json.dumps({
             "features": args.features, "target": args.target, "train_on": train_on,
-            "ordinal": ordinal, "restrict_to": args.restrict_to,
+            "ordinal": ordinal, "forced_regression": args.force_regression,
+            "restrict_to": args.restrict_to,
             "n_eval": int(have_ev.sum()),
             "n_train_available": int(have_tr.sum()), "articles": arts,
             "n_dims": int(X_all.shape[1]), "blocks": blocks, "summary": summ,

@@ -1,0 +1,45 @@
+{
+  "features": "tomita3201_s0det",
+  "target": "monomeric",
+  "train_on": "monomeric",
+  "ordinal": true,
+  "forced_regression": true,
+  "restrict_to": "",
+  "n_eval": 426,
+  "n_train_available": 426,
+  "articles": [
+    "Dou_2018",
+    "Koepnick_2019",
+    "Koga_2012",
+    "Koga_2021",
+    "Lin_2015",
+    "Marcos_2017",
+    "Marcos_2018",
+    "Minami_2021",
+    "Sakuma_2021"
+  ],
+  "n_dims": 3201,
+  "blocks": [
+    [
+      "tomita3201_s0det",
+      3201
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.5892767787395006,
+      "sd": 0.05970739579562095,
+      "weighted": 0.6061208875891293
+    },
+    "xgboost": {
+      "mean": 0.583696042878016,
+      "sd": 0.13004291597684128,
+      "weighted": 0.5699489231913022
+    },
+    "logit_avg": {
+      "mean": 0.6027037368769911,
+      "sd": 0.0519610383556078,
+      "weighted": 0.613509532998586
+    }
+  }
+}
