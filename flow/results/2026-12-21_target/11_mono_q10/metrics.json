@@ -1,0 +1,43 @@
+{
+  "features": "resid_s0det_all_q10",
+  "target": "monomeric",
+  "train_on": "monomeric",
+  "ordinal": false,
+  "n_eval": 426,
+  "n_train_available": 426,
+  "articles": [
+    "Dou_2018",
+    "Koepnick_2019",
+    "Koga_2012",
+    "Koga_2021",
+    "Lin_2015",
+    "Marcos_2017",
+    "Marcos_2018",
+    "Minami_2021",
+    "Sakuma_2021"
+  ],
+  "n_dims": 3201,
+  "blocks": [
+    [
+      "resid_s0det_all_q10",
+      3201
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.6712107122040858,
+      "sd": 0.19887457151516544,
+      "weighted": 0.6682888431309709
+    },
+    "xgboost": {
+      "mean": 0.5873162725545247,
+      "sd": 0.23219367903206328,
+      "weighted": 0.5903143546003455
+    },
+    "logit_avg": {
+      "mean": 0.6611655795405054,
+      "sd": 0.22124961065508308,
+      "weighted": 0.6573053440499648
+    }
+  }
+}

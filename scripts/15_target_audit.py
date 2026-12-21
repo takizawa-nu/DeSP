@@ -31,8 +31,16 @@ EXTRA = ["NMR"]
 
 
 def tri(v):
-    """TRUE -> 1, FALSE -> 0, 空 -> None"""
-    v = v.strip().upper()
+    """TRUE -> True, FALSE -> False, 空 -> None
+
+    csv.DictReader は文字列を返すが、pandas.read_csv は TRUE/FALSE を bool に、
+    空欄を NaN にして返す。16_eval_target.py は pandas 側から呼ぶので両方受ける。
+    """
+    if isinstance(v, bool):
+        return v
+    if v is None or (isinstance(v, float) and v != v):     # None / NaN
+        return None
+    v = str(v).strip().upper()
     return True if v == "TRUE" else False if v == "FALSE" else None
 
 

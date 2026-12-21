@@ -108,6 +108,10 @@ def main():
     ap.add_argument("--features", required=True)
     ap.add_argument("--target", default="success")
     ap.add_argument("--train-on", default=None, help="既定は --target と同じ")
+    ap.add_argument("--restrict-to", default="",
+                    help="この目標にデータがある設計だけを評価集団にする。"
+                         "条件別の目標は「前の関門を通った設計」しか測れないので、"
+                         "水準の差が目標のせいか集団の絞り込みのせいかを切り分ける")
     ap.add_argument("--out", default="", help="書き出し先 (リポジトリ相対)")
     ap.add_argument("--verify", action="store_true",
                     help="success/success のとき 0.802 (tomita3201_s0det) と照合")
@@ -122,6 +126,11 @@ def main():
 
     y_ev, have_ev, _ = get_target(df, args.target)
     y_tr, have_tr, ordinal = get_target(df, train_on)
+
+    if args.restrict_to:
+        _, have_r, _ = get_target(df, args.restrict_to)
+        have_ev = have_ev & have_r
+        print(f"評価集団を {args.restrict_to} にデータがある設計に絞る")
 
     print(f"特徴量: {blocks} -> {X_all.shape[1]} 次元")
     print(f"評価する目標: {args.target}  データのある件数 {have_ev.sum()}/614")
@@ -201,7 +210,8 @@ def main():
         per.to_csv(out / "per_article.csv", index=False)
         (out / "metrics.json").write_text(json.dumps({
             "features": args.features, "target": args.target, "train_on": train_on,
-            "ordinal": ordinal, "n_eval": int(have_ev.sum()),
+            "ordinal": ordinal, "restrict_to": args.restrict_to,
+            "n_eval": int(have_ev.sum()),
             "n_train_available": int(have_tr.sum()), "articles": arts,
             "n_dims": int(X_all.shape[1]), "blocks": blocks, "summary": summ,
         }, ensure_ascii=False, indent=2), encoding="utf8")
