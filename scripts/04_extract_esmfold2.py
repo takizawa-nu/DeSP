@@ -10,6 +10,15 @@
   esmfold2_plddt_ca    (1)   = plddt_ca の残基平均
   構造 PDB                   = ProteinMPNN の入力にする
 
+--save-pair を付けると、さらに ConfidenceHead のペア表現そのものを保存する:
+  pair (L, L, 256) = row_attention_pooling の **入力**。384 次元の single は
+                     これを行方向に 1 回重み付き平均して線形に写しただけなので、
+                     「どの残基対が不確かか」は pair にしか残っていない。
+  pae  (L, L)      = 予測整列誤差 (Å)。出力 dict にすでにある
+  pde  (L, L)      = 予測距離誤差 (Å)。同上
+追加の計算はいらない。フックはもともとこの入力を受け取っている。
+614 本で約 3.2 GiB 増えるので、既定では切ってある。
+
 本研究のため、**平均する前の残基ごとの値も保存する**。
 
 1 配列 1 ファイルで書くので、途中で止めても再開できる。
@@ -65,6 +74,10 @@ def main():
     ap.add_argument("--deterministic", action="store_true",
                     help="決定的なカーネルだけを使う (同じ種なら完全に再現する)")
     ap.add_argument("--no-pdb", action="store_true")
+    # ペア表現 (L, L, 256) と PAE/PDE マップも保存する。計算は増えないが
+    # 614 本で約 3.2 GiB 増えるので、要るときだけ付ける。
+    ap.add_argument("--save-pair", action="store_true",
+                    help="ConfidenceHead のペア表現と PAE/PDE マップも保存する")
     # ESMFold2 は fp8 の言語モデルで学習されている (model.py の set_esmc_precision
     # の注記)。既定の fp8 のままにする。計算能力 8.9 未満では upcast されるので
     # 数値は変わらず、記憶容量だけ減る。
@@ -151,9 +164,12 @@ def main():
     targets = [m for n, m in model.named_modules()
                if n.endswith("confidence_head.row_attention_pooling")]
     assert len(targets) == 1, f"row_attention_pooling が {len(targets)} 個見つかった"
+    # inp[0] が row_attention_pooling の入力 = ペア表現 (サンプル数, L, L, 256)。
+    # out が今までどおりの single (サンプル数, L, 384)。
     grabbed = {}
     targets[0].register_forward_hook(
-        lambda mod, inp, out: grabbed.__setitem__("single", out.detach())
+        lambda mod, inp, out: grabbed.update(single=out.detach(),
+                                             pair=inp[0].detach())
     )
 
     done = skipped = 0
@@ -177,14 +193,29 @@ def main():
         single_b = single[best].float().cpu().numpy()            # (L, 384)
         plddt_ca = out["plddt_ca"].detach().float().cpu().numpy()[best]  # (L,)
 
-        np.savez_compressed(
-            dst,
+        fields = dict(
             single=single_b.astype(np.float16),       # 平均する前
             plddt_ca=plddt_ca.astype(np.float32),     # 平均する前
             ptm=ptm.astype(np.float32),               # 8 本ぶん
             best=np.int32(best),
             length=np.int32(len(seq)),
         )
+
+        if args.save_pair:
+            # pair は fp32 のまま GPU にある。pTM 最大の 1 本だけ落とす。
+            pair = grabbed["pair"]                    # (サンプル数, L, L, 256)
+            assert pair.shape[0] == len(ptm), f"{pair.shape} vs ptm {ptm.shape}"
+            assert pair.shape[1] == pair.shape[2] == len(seq), f"{pair.shape}"
+            fields["pair"] = pair[best].float().cpu().numpy().astype(np.float16)
+            # PAE / PDE は出力 dict にすでにある (ConfidenceHead._finish)。
+            for k in ("pae", "pde"):
+                m = out[k].detach().float().cpu().numpy()
+                assert m.shape[-2:] == (len(seq), len(seq)), f"{k}: {m.shape}"
+                m = m.reshape(-1, len(seq), len(seq))
+                assert m.shape[0] == len(ptm), f"{k}: {m.shape} vs ptm {ptm.shape}"
+                fields[k] = m[best].astype(np.float16)
+
+        np.savez_compressed(dst, **fields)
 
         if not args.no_pdb:
             # output_to_pdb はサンプル 0 を描く。pTM 最大のものを 0 番に入れ替える。
@@ -217,6 +248,11 @@ def main():
         "offload_esmc": (args.device == "cuda" and not args.no_offload),
         "single": "ConfidenceHead.row_attention_pooling の出力 (384 次元)",
         "plddt_ca": "plddt_ca (代表原子 = CA の pLDDT)",
+        "save_pair": args.save_pair,
+        "pair": ("ConfidenceHead.row_attention_pooling の入力 (L, L, 256)。"
+                 "pTM 最大の 1 本だけ" if args.save_pair else None),
+        "pae_pde": ("予測整列誤差 / 予測距離誤差 (L, L) Å。pTM 最大の 1 本だけ"
+                    if args.save_pair else None),
     }, ensure_ascii=False, indent=1), encoding="utf8")
     print(f"\n完了 {done} 本 (既存を飛ばした: {skipped}) 所要 {(time.time()-t0)/60:.1f} 分")
 
