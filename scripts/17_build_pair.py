@@ -99,20 +99,31 @@ def main():
             ensure_ascii=False, indent=1), encoding="utf8")
         print(f"{name}: {M.shape} -> {d.relative_to(ROOT)}/mean.npy")
 
-    # 診断: single (384) は pair_mean (256) の線形関数か
+    # 診断: single (384) は pair_mean (256) の線形関数か。
+    # 説明変数 256 + 切片に対し標本 614 なので、全部で当てはめると見かけ上
+    # 高く出る。半分で当てはめてもう半分で測る (2 通り) ことで水増しを避ける。
     X = np.array(P, np.float64)
     Y = np.array(singles, np.float64)
-    Xc = np.hstack([X - X.mean(0), np.ones((len(X), 1))])
-    coef, *_ = np.linalg.lstsq(Xc, Y - Y.mean(0), rcond=None)
-    resid = (Y - Y.mean(0)) - Xc @ coef
-    ss_res = (resid ** 2).sum(0)
-    ss_tot = ((Y - Y.mean(0)) ** 2).sum(0)
-    r2 = 1 - ss_res / np.maximum(ss_tot, 1e-12)
-    print(f"\n診断 single(384) ~ pair_mean(256) の R^2: "
+    n = len(X)
+    if n < 2 * (X.shape[1] + 2):
+        print(f"\n診断は飛ばす (標本 {n} 本では説明変数 {X.shape[1]} 本に足りない)")
+        return
+    rs = np.random.default_rng(0).permutation(n)
+    half = [rs[: n // 2], rs[n // 2:]]
+    r2s = []
+    for tr, te in (half, half[::-1]):
+        mx, my = X[tr].mean(0), Y[tr].mean(0)
+        A = np.hstack([X[tr] - mx, np.ones((len(tr), 1))])
+        coef, *_ = np.linalg.lstsq(A, Y[tr] - my, rcond=None)
+        pred = np.hstack([X[te] - mx, np.ones((len(te), 1))]) @ coef + my
+        ss_res = ((Y[te] - pred) ** 2).sum(0)
+        ss_tot = ((Y[te] - Y[te].mean(0)) ** 2).sum(0)
+        r2s.append(1 - ss_res / np.maximum(ss_tot, 1e-12))
+    r2 = np.mean(r2s, axis=0)
+    print(f"\n診断 single(384) ~ pair_mean(256) の R^2 (半分で当てはめ半分で測る): "
           f"中央値 {np.median(r2):.3f} / 平均 {r2.mean():.3f} / "
           f"最小 {r2.min():.3f} / 最大 {r2.max():.3f}")
-    print("  (614 本すべてで当てはめた。説明変数 256 + 切片に対し標本 614 なので"
-          "見かけ上高く出る。あくまで目安)")
+    print("  高ければ pair_mean は single の焼き直しだという予想が立つ")
 
 
 if __name__ == "__main__":
