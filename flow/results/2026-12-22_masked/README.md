@@ -203,9 +203,9 @@ LogReg の +0.009 を単独で採る手はあるが、それは**ロジット平
 
 ```bash
 # 特徴量の構築（ログインノード、各 1 分）
+# 出力先は既定で data/features/maskmean_<mask>_s0det
 for m in plddt pae pde; do
-  python3 scripts/18_build_masked.py --mask $m --verify \
-    --out data/features/maskmean_${m}_s0det
+  python3 scripts/18_build_masked.py --mask $m --verify
 done
 
 # 評価（計算ノード）
