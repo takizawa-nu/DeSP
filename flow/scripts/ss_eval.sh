@@ -33,7 +33,7 @@ set -u
 cd /home/a958995/DeSP
 SIF=/home/center/opt/aarch64/cores/pytorch-gpu/2.12.0/pytorch_26.05-py3.sif
 PY=/home/a958995/envs/dsp-sif/bin/python
-R=flow/results/2026-12-24_ss
+R=flow/results/2026-12-23_ss
 S=struct641_s0det
 
 run () {
