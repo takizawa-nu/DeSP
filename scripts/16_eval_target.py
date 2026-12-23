@@ -123,6 +123,10 @@ def main():
                     help="このファイルに 1 行 1 つ書いた Name の設計を、評価からも"
                          "学習からも外す。外部の道具を特徴量にしたとき、その道具の"
                          "学習データに入っていた設計を抜いて測り直すために使う")
+    ap.add_argument("--save-scores", action="store_true",
+                    help="研究単位 LOO で、各設計が「自分の研究を外して学習した」"
+                         "ときに受け取った点数を scores.csv に残す。"
+                         "別の点数と混ぜて比べるために使う")
     ap.add_argument("--out", default="", help="書き出し先 (リポジトリ相対)")
     ap.add_argument("--verify", action="store_true",
                     help="success/success のとき 0.802 (tomita3201_s0det) と照合")
@@ -187,6 +191,8 @@ def main():
     print(f"評価する研究: {len(arts)}/11\n")
 
     rows = []
+
+    score_rows = {}
     for a in arts:
         te = (arts_all == a) & have_ev
         tr = (arts_all != a) & have_tr          # テスト研究は教師にも入れない
@@ -228,6 +234,11 @@ def main():
             s_bx = logit(bx.predict_proba(Xte)[:, 1])
             s_av = (s_lr + s_bx) / 2
 
+        if args.save_scores:
+            for nm_, arr in [("logreg", s_lr), ("xgboost", s_bx), ("logit_avg", s_av)]:
+                score_rows.setdefault(nm_, {}).update(
+                    zip(np.flatnonzero(te).tolist(), arr.tolist()))
+
         r_ = {"article": a, "n": int(te.sum()), "n_pos": int(y_ev[te].sum()),
               "n_train": int(tr.sum())}
         for nm, s in [("logreg", s_lr), ("xgboost", s_bx), ("logit_avg", s_av)]:
@@ -261,6 +272,16 @@ def main():
         out = ROOT / args.out
         out.mkdir(parents=True, exist_ok=True)
         per.to_csv(out / "per_article.csv", index=False)
+        if args.save_scores:
+            idx = sorted(score_rows["logit_avg"])
+            scdf = pd.DataFrame({
+                "Name": df["Name"].to_numpy()[idx],
+                "article": arts_all[idx],
+                "y": y_ev[idx].astype(int),
+                **{nm_: [score_rows[nm_][i] for i in idx]
+                   for nm_ in ("logreg", "xgboost", "logit_avg")}})
+            scdf.to_csv(out / "scores.csv", index=False)
+            print(f"  設計ごとの点数を scores.csv に残した ({len(scdf)} 件)")
         (out / "metrics.json").write_text(json.dumps({
             "features": args.features, "target": args.target, "train_on": train_on,
             "ordinal": ordinal, "forced_regression": args.force_regression,

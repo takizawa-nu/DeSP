@@ -1,0 +1,45 @@
+{
+  "features": "plmsol_s0det",
+  "target": "soluble",
+  "train_on": "soluble",
+  "ordinal": false,
+  "forced_regression": false,
+  "restrict_to": "",
+  "drop_names": "",
+  "n_dropped": 0,
+  "n_eval": 541,
+  "n_train_available": 541,
+  "articles": [
+    "Dou_2018",
+    "Koepnick_2019",
+    "Koga_2012",
+    "Koga_2021",
+    "Lin_2015",
+    "Minami_2021",
+    "Sakuma_2021"
+  ],
+  "n_dims": 1,
+  "blocks": [
+    [
+      "plmsol_s0det",
+      1
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.6111862261953673,
+      "sd": 0.15661219410026903,
+      "weighted": 0.614100332811397
+    },
+    "xgboost": {
+      "mean": 0.5538970661914145,
+      "sd": 0.13205073174712553,
+      "weighted": 0.5758235961774604
+    },
+    "logit_avg": {
+      "mean": 0.600599226862829,
+      "sd": 0.09481729626105617,
+      "weighted": 0.6149448218807759
+    }
+  }
+}

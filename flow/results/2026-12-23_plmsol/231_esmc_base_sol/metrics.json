@@ -1,0 +1,45 @@
+{
+  "features": "esmc_6b",
+  "target": "soluble",
+  "train_on": "soluble",
+  "ordinal": false,
+  "forced_regression": false,
+  "restrict_to": "",
+  "drop_names": "",
+  "n_dropped": 0,
+  "n_eval": 541,
+  "n_train_available": 541,
+  "articles": [
+    "Dou_2018",
+    "Koepnick_2019",
+    "Koga_2012",
+    "Koga_2021",
+    "Lin_2015",
+    "Minami_2021",
+    "Sakuma_2021"
+  ],
+  "n_dims": 2560,
+  "blocks": [
+    [
+      "esmc_6b",
+      2560
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.6020664556267795,
+      "sd": 0.10817281168095051,
+      "weighted": 0.5963355147549319
+    },
+    "xgboost": {
+      "mean": 0.6566703311395686,
+      "sd": 0.0898422052237041,
+      "weighted": 0.6329514583343839
+    },
+    "logit_avg": {
+      "mean": 0.6338442858834307,
+      "sd": 0.10115457917138308,
+      "weighted": 0.6208240686327917
+    }
+  }
+}

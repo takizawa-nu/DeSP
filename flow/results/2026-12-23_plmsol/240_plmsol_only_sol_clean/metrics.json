@@ -1,0 +1,45 @@
+{
+  "features": "plmsol_s0det",
+  "target": "soluble",
+  "train_on": "soluble",
+  "ordinal": false,
+  "forced_regression": false,
+  "restrict_to": "",
+  "drop_names": "flow/results/2026-12-23_plmsol/contaminated_train90.txt",
+  "n_dropped": 20,
+  "n_eval": 521,
+  "n_train_available": 521,
+  "articles": [
+    "Dou_2018",
+    "Koepnick_2019",
+    "Koga_2012",
+    "Koga_2021",
+    "Lin_2015",
+    "Minami_2021",
+    "Sakuma_2021"
+  ],
+  "n_dims": 1,
+  "blocks": [
+    [
+      "plmsol_s0det",
+      1
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.6074429015545084,
+      "sd": 0.16047958012918526,
+      "weighted": 0.6091331023651526
+    },
+    "xgboost": {
+      "mean": 0.564178105992506,
+      "sd": 0.12656935612760872,
+      "weighted": 0.5802693876536594
+    },
+    "logit_avg": {
+      "mean": 0.5952767523561892,
+      "sd": 0.10351604465270066,
+      "weighted": 0.6091822902335108
+    }
+  }
+}
