@@ -1,0 +1,21 @@
+{
+ "fasta": "/home/a958995/ext/plmsol_src/Violet969-PLM_Sol-3589a95/embedding_dataset/test_dataset.fasta",
+ "n": 4000,
+ "auc": 0.83439025,
+ "accuracy": 0.72975,
+ "f1": 0.7541505571980897,
+ "mcc": 0.46882928664122325,
+ "confusion": {
+  "tp": 1658,
+  "tn": 1261,
+  "fp": 739,
+  "fn": 342
+ },
+ "paper": {
+  "auc": 0.8342,
+  "accuracy": 0.7299,
+  "f1": 0.7542,
+  "mcc": 0.469
+ },
+ "dtype": "float32"
+}

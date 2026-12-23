@@ -119,6 +119,10 @@ def main():
                     help="この目標にデータがある設計だけを評価集団にする。"
                          "条件別の目標は「前の関門を通った設計」しか測れないので、"
                          "水準の差が目標のせいか集団の絞り込みのせいかを切り分ける")
+    ap.add_argument("--drop-names", default="",
+                    help="このファイルに 1 行 1 つ書いた Name の設計を、評価からも"
+                         "学習からも外す。外部の道具を特徴量にしたとき、その道具の"
+                         "学習データに入っていた設計を抜いて測り直すために使う")
     ap.add_argument("--out", default="", help="書き出し先 (リポジトリ相対)")
     ap.add_argument("--verify", action="store_true",
                     help="success/success のとき 0.802 (tomita3201_s0det) と照合")
@@ -147,6 +151,18 @@ def main():
         _, have_r, _ = get_target(df, args.restrict_to)
         have_ev = have_ev & have_r
         print(f"評価集団を {args.restrict_to} にデータがある設計に絞る")
+
+    n_dropped = 0
+    if args.drop_names:
+        names = {ln.strip() for ln in open(ROOT / args.drop_names, encoding="utf8")
+                 if ln.strip()}
+        keep = ~df["Name"].astype(str).str.strip().isin(names).to_numpy()
+        n_dropped = int((~keep).sum())
+        have_ev = have_ev & keep
+        if have_tr is not None:
+            have_tr = have_tr & keep
+        print(f"{args.drop_names} の {len(names)} 件のうち {n_dropped} 件を"
+              f"評価からも学習からも外す")
 
     if nested:
         how = f"入れ子の二値 {NESTED[train_on]} に分解して分類で学習"
@@ -249,6 +265,7 @@ def main():
             "features": args.features, "target": args.target, "train_on": train_on,
             "ordinal": ordinal, "forced_regression": args.force_regression,
             "restrict_to": args.restrict_to,
+            "drop_names": args.drop_names, "n_dropped": n_dropped,
             "n_eval": int(have_ev.sum()),
             "n_train_available": int(have_tr.sum()), "articles": arts,
             "n_dims": int(X_all.shape[1]), "blocks": blocks, "summary": summ,
