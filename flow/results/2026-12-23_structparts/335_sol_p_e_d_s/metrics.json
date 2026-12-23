@@ -1,0 +1,61 @@
+{
+  "features": "blk_plddt_s0det,esmc_6b,blk_enc_s0det,blk_dec_s0det,blk_single_s0det",
+  "target": "soluble",
+  "train_on": "soluble",
+  "ordinal": false,
+  "forced_regression": false,
+  "restrict_to": "",
+  "drop_names": "",
+  "n_dropped": 0,
+  "n_eval": 541,
+  "n_train_available": 541,
+  "articles": [
+    "Dou_2018",
+    "Koepnick_2019",
+    "Koga_2012",
+    "Koga_2021",
+    "Lin_2015",
+    "Minami_2021",
+    "Sakuma_2021"
+  ],
+  "n_dims": 3201,
+  "blocks": [
+    [
+      "blk_plddt_s0det",
+      1
+    ],
+    [
+      "esmc_6b",
+      2560
+    ],
+    [
+      "blk_enc_s0det",
+      128
+    ],
+    [
+      "blk_dec_s0det",
+      128
+    ],
+    [
+      "blk_single_s0det",
+      384
+    ]
+  ],
+  "summary": {
+    "logreg": {
+      "mean": 0.6060875307920286,
+      "sd": 0.09568179256512956,
+      "weighted": 0.5908163951554561
+    },
+    "xgboost": {
+      "mean": 0.6007131670336653,
+      "sd": 0.131321401656353,
+      "weighted": 0.5853510340597847
+    },
+    "logit_avg": {
+      "mean": 0.6106398835542944,
+      "sd": 0.09743751805564023,
+      "weighted": 0.5952589099198512
+    }
+  }
+}
