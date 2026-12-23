@@ -186,10 +186,20 @@ revision は `dbe38976bef0e7299afe368520bf9a5552aca01a` で、fuwa と同じ。
 `c9cb4a671d79604111231f8dbfc7c590e06f1197453b7a6854ac6661a642f5bd`。
 (fuwa 側の同ファイルのハッシュは未確認。**照合は未実施。**)
 
-### ESM C 6B は持ち込まない
+### ESM C 6B — 「持ち込まない」と決めたが、撤回した
 
-`esmc6b_mean` の 2,560 次元は配列だけから決まる決定的な値で、種にも構造にも依らない。
-fuwa に既にある。23.7 GiB を二重に置く理由が無い。
+**当初の判断 (2026-12-18)**: `esmc6b_mean` の 2,560 次元は配列だけから決まる決定的な値で、
+種にも構造にも依らない。fuwa に既にある。23.7 GiB を二重に置く理由が無い。
+
+**撤回した (2026-12-18 中)**: 計算機をまたいだ数字はそのままでは比べられないと分かった
+(`PLAN.md` §0) 以上、基準線も Flow で取り直す必要がある。さらに fuwa は VRAM に載らず
+CPU / fp32 で回していたのに対し、Flow の GB200 MIG なら **GPU / bf16 で 20.5 GiB に載る**。
+精度が変われば 2,560 次元の値も変わるので、**Flow で回し直さないと段階 A が測れない。**
+
+いま `HF_HOME` に `models--biohub--ESMC-6B` があり、派生の特徴量が
+`data/features/esmc_*` に 30 以上ある。
+**精度の効き目は後で切り分け済み**: 614 本を CPU fp32 で回し直すと段階 B は
+0.802 → 0.797、埋め込みの相対差は中位数 5.5e-03、次元ごとの相関 0.9997。
 
 ---
 
@@ -206,3 +216,57 @@ singularity exec --nv --env HF_HOME=/home/a958995/hf "$SIF" \
   /home/a958995/envs/dsp-sif/bin/python -I -c \
   "import torch, esm; print(torch.__version__, torch.cuda.get_device_name(0))"
 ```
+
+---
+
+## 8. 外部から持ち込んだ道具 (リポジトリの外に置いてある)
+
+**`data/` と同じく git では追跡していない。**再現するには下記を取り直す。
+置き場所は `/home/a958995/ext/` に分けてあり、リポジトリ内には入れていない。
+
+### ProtT5-XL (PLM_Sol の埋め込み器)
+
+`HF_HOME=/home/a958995/hf` に `Rostlab/prot_t5_xl_uniref50`。
+`pytorch_model.bin` が 11,275,562,724 B ほか 4 ファイルで計 11 GB。
+
+**ダウンロードは `nohup ... &` では完走しない。**背景タスクが終わるときに殺されて
+`.incomplete` のまま止まる (2.0 GB で止まった実例あり)。`huggingface_hub` の
+`snapshot_download` を前面で回すか、ジョブに投げる。
+
+### PLM_Sol の重みと試験データ
+
+| もの | 置き場所 | 大きさ |
+|---|---|---|
+| 配布物 (Zenodo record 12881509) | `ext/plmsol_dl/v11/PLM_Sol-V1.1.zip` | 41.5 MB |
+| 展開先 | `ext/plmsol_src/Violet969-PLM_Sol-3589a95/` | 53 MB |
+| 分類ヘッドの重み | 同上 `model_param/model_param.t7` | 29.4 MB |
+| UESolDS 全 78,031 本 | 同上 `embedding_dataset/*.fasta` | 70,031 / 4,000 / 4,000 |
+
+FASTA のヘッダ末尾が `A-1` = 可溶 / `A-0` = 不溶。
+**`bio_embeddings` は aarch64 に入らない**ので、公式の実装はそのままでは動かない。
+ProtT5 を `transformers` から直接呼び、分類ヘッド (biLSTM_TextCNN) だけを
+`model_param.t7` から `strict=True` で読む形に組み直した (`scripts/22_plmsol_predict.py`)。
+**形が合っていれば読み込みの時点で落ちるので、再実装の照合になっている。**
+
+### sentencepiece (ProtT5 のトークナイザに要る)
+
+`envs/dsp-sif` に無かった。外向き通信が無いので wheel を手で置いた。
+
+```
+ext/wheels/sentencepiece-0.2.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl
+→ envs/dsp-sif/lib/python3.12/site-packages/ に展開
+```
+
+### 無いと分かっているもの
+
+`gh` / `mmseqs` / `blastp` / `diamond` / `cd-hit` / `h5py` / `pdftotext` / `pdftoppm`。
+**配列の重なりを調べるのに mmseqs が使えない**ので、Smith-Waterman
+(BLOSUM62、アフィンギャップ `-11 / -1`) を自前で書いた
+(`flow/scripts/plmsol_overlap.py`)。614 本 × 78,031 本を k-mer で絞ってから当てる。
+行列は検算済み (AA=4, WW=11, AW=−3, CC=9, DE=2, IV=3, KR=2, PP=7, YF=3, GG=6、対称性、
+自己整列 20/20、無関係 1/1)。
+
+### ホームの容量
+
+Lustre、quota 1 TB。2026-12-23 時点で **82.5 GB 使用** (`HF_HOME` 59 GB +
+`data/features` 5.1 GB + `data/structures` 164 MB + その他)。まだ余裕がある。
